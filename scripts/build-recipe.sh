@@ -6,7 +6,8 @@
 # and install it into the build root (the sysroot) at /opt/webkit-runtime.
 # Called by utils/build-script --runtime, in recipes/ORDER.
 #
-# A recipe names its source (URL, SHA256), its build system (cmake or meson),
+# A recipe names its source (URL, SHA256), its build system (cmake, meson or
+# autotools: a configure script with --host),
 # an optional SUBDIR holding the build files, and OPTIONS. Libraries are
 # built static unless the recipe says otherwise. A recipe already installed
 # at the same version (and recipe contents) is skipped.
@@ -21,11 +22,14 @@ preset=${1:?usage: build-recipe.sh <preset> <name>}
 name=${2:?usage: build-recipe.sh <preset> <name>}
 recipe=$root/recipes/$name.env
 [ -f "$recipe" ] || die "no recipes/$name.env"
-NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS=
+NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK=
 # shellcheck disable=SC1090
 . "$recipe"
 : "${NAME:?} ${VERSION:?} ${URL:?} ${SHA256:?} ${BUILD:?}"
 out=${OUTROOT:-$root/out}
+# shellcheck disable=SC1090
+. "$root/targets/$preset/target.env"
+: "${TRIPLE:?}"
 
 "$root/scripts/toolchain.sh" "$preset"
 tc=$out/toolchains/$preset
@@ -86,6 +90,20 @@ meson)
 			-Ddefault_library=static -Dwrap_mode=nodownload $OPTIONS &&
 		ninja -C "$obj" &&
 		DESTDIR=$SYSROOT_DIR meson install -C "$obj" --no-rebuild
+	} >"$log" 2>&1 ;;
+autotools)
+	# shellcheck disable=SC1091
+	. "$tc/env"
+	{
+		cd "$obj" &&
+		CC="clang --target=$TRIPLE --sysroot=$SYSROOT_DIR" \
+		CXX="clang++ --target=$TRIPLE --sysroot=$SYSROOT_DIR" \
+		AR=llvm-ar RANLIB=llvm-ranlib \
+		CFLAGS="-O2 -fPIC -fvisibility=hidden" CPPFLAGS="${CPPFLAGS:-}" \
+		LDFLAGS="-fuse-ld=lld" \
+		"$src/${SUBDIR:-.}/configure" --host="$TRIPLE" --prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" $OPTIONS &&
+		make -j"$(nproc 2>/dev/null || echo 4)" &&
+		make DESTDIR="$SYSROOT_DIR" install
 	} >"$log" 2>&1 ;;
 *) die "recipes/$name.env: unknown BUILD=$BUILD" ;;
 esac || { tail -40 "$log" >&2; die "$NAME failed (see $log)"; }

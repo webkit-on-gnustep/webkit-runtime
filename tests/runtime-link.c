@@ -3,15 +3,34 @@
  *
  * Built by scripts/test-runtime.sh into a shared library linked against the
  * runtime's static libraries with --exclude-libs,ALL, the way the engine
- * links them: their functions must work and none may be exported. */
+ * links them: one call into each library, and none of their symbols may be
+ * exported. */
 #include <stddef.h>
 #include <stdio.h>
 #include <zstd.h>
 #include <brotli/encode.h>
 #include <jpeglib.h>
+#include <sqlite3.h>
+#include <webp/encode.h>
+#include <event2/event.h>
+#include <opus/opus.h>
+#include <libxml/xmlversion.h>
+#include <libxslt/xsltconfig.h>
+#include <libxslt/xslt.h>
 
-__attribute__((visibility("default"))) unsigned runtime_probe(void)
+__attribute__((visibility("default"))) size_t runtime_probe(void)
 {
 	struct jpeg_error_mgr jerr;
-	return ZSTD_versionNumber() + BrotliEncoderVersion() + (jpeg_std_error(&jerr) != NULL);
+	size_t n = 0;
+
+	n += ZSTD_versionNumber();
+	n += BrotliEncoderVersion();
+	n += jpeg_std_error(&jerr) != NULL;
+	n += (size_t)sqlite3_libversion_number();
+	n += (size_t)WebPGetEncoderVersion();
+	n += event_get_version_number();
+	n += opus_get_version_string() != NULL;
+	xmlCheckVersion(LIBXML_VERSION);
+	n += (size_t)xsltLibxsltVersion;
+	return n;
 }

@@ -34,10 +34,15 @@ for a in "$lib"/*.a; do
 	esac
 done
 
+# Every recipe's LINK flags, later recipes first (they need the earlier ones).
+links=$(sed 's/#.*//' "$root/recipes/ORDER" | awk 'NF { print $1 }' | sed -n '1!G;h;$p' |
+	while read -r r; do (LINK=; . "$root/recipes/$r.env"; printf '%s ' "$LINK"); done)
+echo "test-runtime: linking $links"
 so=$(mktemp -d "${TMPDIR:-/tmp}/runtime-test.XXXXXX")/libprobe.so
+# shellcheck disable=SC2086
 clang --target="$TRIPLE" --sysroot="$SYSROOT_DIR" -fuse-ld=lld -shared -fPIC -O2 \
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include" -o "$so" "$root/tests/runtime-link.c" \
-	-L"$lib" -Wl,--exclude-libs,ALL -lzstd -lbrotlienc -lbrotlicommon -ljpeg ||
+	-L"$lib" -Wl,--exclude-libs,ALL $links -lm -lpthread -ldl ||
 	die "can't link the runtime's libraries into a shared library"
 exported=$("$nm" -D --defined-only "$so" | awk '{ print $3 }' | grep -v -x -e runtime_probe -e _init -e _fini || true)
 if [ -z "$exported" ]; then

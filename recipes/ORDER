@@ -2,3 +2,9 @@
 zstd
 brotli
 libjpeg-turbo
+sqlite
+libwebp
+libevent
+opus
+libxml2
+libxslt
