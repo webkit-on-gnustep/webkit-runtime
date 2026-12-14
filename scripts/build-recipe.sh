@@ -1,0 +1,95 @@
+#!/bin/sh
+# Copyright (C) 2026 Joseph Maloney
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# build-recipe.sh <preset> <name>: build recipes/<name>.env for the preset
+# and install it into the build root (the sysroot) at /opt/webkit-runtime.
+# Called by utils/build-script --runtime, in recipes/ORDER.
+#
+# A recipe names its source (URL, SHA256), its build system (cmake or meson),
+# an optional SUBDIR holding the build files, and OPTIONS. Libraries are
+# built static unless the recipe says otherwise. A recipe already installed
+# at the same version (and recipe contents) is skipped.
+
+set -eu
+
+die() { echo "recipe: $*" >&2; exit 1; }
+say() { echo "recipe: $*" >&2; }
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+preset=${1:?usage: build-recipe.sh <preset> <name>}
+name=${2:?usage: build-recipe.sh <preset> <name>}
+recipe=$root/recipes/$name.env
+[ -f "$recipe" ] || die "no recipes/$name.env"
+NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS=
+# shellcheck disable=SC1090
+. "$recipe"
+: "${NAME:?} ${VERSION:?} ${URL:?} ${SHA256:?} ${BUILD:?}"
+out=${OUTROOT:-$root/out}
+
+"$root/scripts/toolchain.sh" "$preset"
+tc=$out/toolchains/$preset
+# shellcheck disable=SC1091
+. "$tc/env"
+
+stamp=$SYSROOT_DIR$RUNTIME_PREFIX/.recipes/$NAME
+want=$(cat "$recipe" | cksum)
+if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
+	say "$NAME $VERSION: already built"
+	exit 0
+fi
+
+# The source, once, checked against its SHA-256.
+mkdir -p "$out/downloads" "$out/src"
+tarball=$out/downloads/$NAME-$VERSION-$(basename "$URL")
+if [ ! -f "$tarball" ]; then
+	say "$NAME $VERSION: downloading"
+	curl -fsSL -o "$tarball" "$URL" || die "download failed: $URL"
+fi
+[ "$(sha256sum "$tarball" | cut -d' ' -f1)" = "$SHA256" ] || die "$(basename "$tarball") doesn't match recipes/$name.env"
+src=$out/src/$NAME-$VERSION
+if [ ! -d "$src" ]; then
+	tmp=$out/src/.unpack-$NAME-$$
+	mkdir -p "$tmp"
+	case $tarball in
+	*.tar.xz) xz -dc "$tarball" | tar -C "$tmp" -xf - ;;
+	*.tar.gz|*.tgz) gzip -dc "$tarball" | tar -C "$tmp" -xf - ;;
+	*.tar.bz2) bzip2 -dc "$tarball" | tar -C "$tmp" -xf - ;;
+	*) die "don't know how to unpack $(basename "$tarball")" ;;
+	esac
+	top=$(ls -A "$tmp")
+	[ "$(printf '%s\n' "$top" | grep -c .)" = 1 ] || die "$(basename "$tarball") doesn't have one top folder"
+	mv "$tmp/$top" "$src"
+	rmdir "$tmp"
+fi
+
+obj=$out/obj/$preset/$NAME
+[ -e "$obj" ] && obj=$obj-$(date -u +%Y%m%d%H%M%S)
+mkdir -p "$obj"
+log=$obj/build.log
+say "$NAME $VERSION: building for $preset ($BUILD)"
+# shellcheck disable=SC2086
+case $BUILD in
+cmake)
+	{
+		cmake -S "$src/${SUBDIR:-.}" -B "$obj" -G Ninja \
+			-DCMAKE_TOOLCHAIN_FILE="$tc/cmake.toolchain" -DCMAKE_BUILD_TYPE=Release \
+			-DCMAKE_INSTALL_PREFIX="$RUNTIME_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+			-DBUILD_SHARED_LIBS=OFF $OPTIONS &&
+		ninja -C "$obj" &&
+		DESTDIR=$SYSROOT_DIR ninja -C "$obj" install
+	} >"$log" 2>&1 ;;
+meson)
+	{
+		meson setup "$obj" "$src/${SUBDIR:-.}" --cross-file "$tc/meson.cross" \
+			--prefix "$RUNTIME_PREFIX" --libdir lib --buildtype release \
+			-Ddefault_library=static -Dwrap_mode=nodownload $OPTIONS &&
+		ninja -C "$obj" &&
+		DESTDIR=$SYSROOT_DIR meson install -C "$obj" --no-rebuild
+	} >"$log" 2>&1 ;;
+*) die "recipes/$name.env: unknown BUILD=$BUILD" ;;
+esac || { tail -40 "$log" >&2; die "$NAME failed (see $log)"; }
+
+mkdir -p "$(dirname "$stamp")"
+printf '%s\n' "$want" >"$stamp"
+say "$NAME $VERSION: installed into $SYSROOT_DIR$RUNTIME_PREFIX"

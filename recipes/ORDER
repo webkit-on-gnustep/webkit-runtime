@@ -1,0 +1,4 @@
+# The order recipes are built in (each after what it needs).
+zstd
+brotli
+libjpeg-turbo
