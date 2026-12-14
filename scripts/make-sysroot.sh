@@ -12,7 +12,8 @@
 #      resolves the listed packages and what they depend on from the suite's
 #      mirror for the target architecture, checking the Release signature
 #      with Devuan's keyring (pinned by SHA-256);
-#   2. each .deb is downloaded and checked against apt's SHA-256;
+#   2. each .deb is downloaded and checked against apt's hash (SHA-512 or
+#      SHA-256);
 #   3. dpkg-deb -x unpacks them into the sysroot (no scripts run);
 #   4. absolute symbolic links are made relative, so they point inside the
 #      sysroot wherever it is unpacked.
@@ -37,7 +38,7 @@ tdir=$root/targets/$preset
 . "$root/sysroots/$SYSROOT.env"
 list=$root/sysroots/$SYSROOT.list
 [ -f "$list" ] || die "no sysroots/$SYSROOT.list"
-for t in apt-get dpkg-deb curl sha256sum tar zstd realpath; do
+for t in apt-get dpkg-deb curl sha256sum sha512sum tar zstd realpath; do
 	command -v "$t" >/dev/null 2>&1 || die "needs $t"
 done
 
@@ -87,9 +88,15 @@ say "$n packages"
 grep "^'" "$work/uris" >"$work/uris.list"
 while read -r url file size sum; do
 	url=${url#\'}; url=${url%\'}
-	sha=${sum#SHA256:}
+	# apt gives the strongest hash it has: SHA512:, SHA256: or MD5Sum:.
+	algo=${sum%%:*} want=${sum#*:}
+	case $algo in
+	SHA512) tool=sha512sum ;;
+	SHA256) tool=sha256sum ;;
+	*) die "$file: apt gives only a $algo hash" ;;
+	esac
 	curl -fsSL -o "$work/debs/$file" "$url" || die "download failed: $url"
-	[ "$(sha256sum "$work/debs/$file" | cut -d' ' -f1)" = "$sha" ] || die "$file doesn't match apt's SHA-256"
+	[ "$($tool "$work/debs/$file" | cut -d' ' -f1)" = "$want" ] || die "$file doesn't match apt's $algo"
 	dpkg-deb -x "$work/debs/$file" "$sysroot"
 	dpkg-deb -f "$work/debs/$file" Package Version | paste -sd' ' -
 done <"$work/uris.list" >"$work/packages.unsorted"
