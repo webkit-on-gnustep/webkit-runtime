@@ -92,7 +92,7 @@ sed -n "s/^'[^']*' \([^ ]*\)_\([^_ ]*\)_[^_ ]*\.deb .*/\1=\2/p" "$work/uris" | s
 	{ tail -20 "$work/download.log" >&2; die "apt-get download failed"; }
 for deb in "$work"/debs/*.deb; do
 	dpkg-deb -x "$deb" "$sysroot"
-	dpkg-deb -f "$deb" Package Version | paste -sd' ' -
+	dpkg-deb -W --showformat='${Package} ${Version}\n' "$deb"
 done >"$work/packages.unsorted"
 sort "$work/packages.unsorted" >"$work/packages"
 [ "$(wc -l <"$work/packages" | tr -d ' ')" = "$n" ] || die "unpacked $(wc -l <"$work/packages") packages, expected $n"
