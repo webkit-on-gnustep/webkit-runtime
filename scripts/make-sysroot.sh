@@ -12,8 +12,8 @@
 #      resolves the listed packages and what they depend on from the suite's
 #      mirror for the target architecture, checking the Release signature
 #      with Devuan's keyring (pinned by SHA-256);
-#   2. each .deb is downloaded and checked against apt's hash (SHA-512 or
-#      SHA-256);
+#   2. apt-get download fetches each .deb and checks it against the signed
+#      package index;
 #   3. dpkg-deb -x unpacks them into the sysroot (no scripts run);
 #   4. absolute symbolic links are made relative, so they point inside the
 #      sysroot wherever it is unpacked.
@@ -38,7 +38,7 @@ tdir=$root/targets/$preset
 . "$root/sysroots/$SYSROOT.env"
 list=$root/sysroots/$SYSROOT.list
 [ -f "$list" ] || die "no sysroots/$SYSROOT.list"
-for t in apt-get dpkg-deb curl sha256sum sha512sum tar zstd realpath; do
+for t in apt-get dpkg-deb curl sha256sum tar zstd realpath xargs; do
 	command -v "$t" >/dev/null 2>&1 || die "needs $t"
 done
 
@@ -83,24 +83,19 @@ n=$(grep -c "^'" "$work/uris" || true)
 [ "$n" -gt 0 ] || die "apt resolved no packages"
 say "$n packages"
 
-# 2 and 3. Download, check, unpack.
-# Not a pipe into the loop: a failure inside must stop the script.
-grep "^'" "$work/uris" >"$work/uris.list"
-while read -r url file size sum; do
-	url=${url#\'}; url=${url%\'}
-	# apt gives the strongest hash it has: SHA512:, SHA256: or MD5Sum:.
-	algo=${sum%%:*} want=${sum#*:}
-	case $algo in
-	SHA512) tool=sha512sum ;;
-	SHA256) tool=sha256sum ;;
-	*) die "$file: apt gives only a $algo hash" ;;
-	esac
-	curl -fsSL -o "$work/debs/$file" "$url" || die "download failed: $url"
-	[ "$($tool "$work/debs/$file" | cut -d' ' -f1)" = "$want" ] || die "$file doesn't match apt's $algo"
-	dpkg-deb -x "$work/debs/$file" "$sysroot"
-	dpkg-deb -f "$work/debs/$file" Package Version | paste -sd' ' -
-done <"$work/uris.list" >"$work/packages.unsorted"
+# 2 and 3. Download with apt, which checks each .deb against the signed
+# package index, then unpack.
+# File names are <name>_<version>_<arch>.deb, the epoch's colon as %3a.
+sed -n "s/^'[^']*' \([^ ]*\)_\([^_ ]*\)_[^_ ]*\.deb .*/\1=\2/p" "$work/uris" | sed 's/%3a/:/g' >"$work/wanted"
+[ "$(wc -l <"$work/wanted" | tr -d ' ')" = "$n" ] || die "couldn't read every package name from apt's list"
+(cd "$work/debs" && xargs apt-get "$@" download <"$work/wanted") >"$work/download.log" 2>&1 ||
+	{ tail -20 "$work/download.log" >&2; die "apt-get download failed"; }
+for deb in "$work"/debs/*.deb; do
+	dpkg-deb -x "$deb" "$sysroot"
+	dpkg-deb -f "$deb" Package Version | paste -sd' ' -
+done >"$work/packages.unsorted"
 sort "$work/packages.unsorted" >"$work/packages"
+[ "$(wc -l <"$work/packages" | tr -d ' ')" = "$n" ] || die "unpacked $(wc -l <"$work/packages") packages, expected $n"
 
 # 4. Absolute links point inside the sysroot, relative to themselves.
 find "$sysroot" -type l | while IFS= read -r link; do
