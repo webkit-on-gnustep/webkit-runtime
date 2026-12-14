@@ -1,0 +1,36 @@
+#!/bin/sh
+# Copyright (C) 2026 Joseph Maloney
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# utils/build-script: build WebKit's dependency libraries for a preset.
+# Shaped like webkit-engine's (Swift-style presets, Apple's roots); needs no
+# GNUstep. Being built up in steps; today it makes the sysroot.
+#
+# Usage: utils/build-script --preset NAME [options]
+#   --preset NAME   a folder in targets/ (linux-amd64, linux-arm64)
+#   --sysroot       make the preset's sysroot (sysroots/) and test it
+#   -h, --help      show this
+#
+# Output goes under out/ (OUTROOT): out/sysroots/, out/archives/.
+
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+usage() { sed -n '9,15s/^# \{0,1\}//p' "$root/utils/build-script"; }
+die() { echo "build-script: $*" >&2; exit 2; }
+
+preset= sysroot=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--preset) preset=${2:?--preset needs a name}; shift 2 ;;
+	--sysroot) sysroot=1; shift ;;
+	-h|--help) usage; exit 0 ;;
+	*) echo "build-script: unknown option '$1'" >&2; usage >&2; exit 2 ;;
+	esac
+done
+[ -n "$preset" ] || die "pick a preset with --preset (see targets/)"
+[ -f "$root/targets/$preset/target.env" ] || die "no preset '$preset' (see targets/)"
+[ -n "$sysroot" ] || { usage >&2; exit 2; }
+
+"$root/scripts/make-sysroot.sh" "$preset"
+"$root/scripts/test-sysroot.sh" "$preset"
