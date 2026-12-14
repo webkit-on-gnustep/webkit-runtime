@@ -1,0 +1,4 @@
+# SRCROOT: downloaded sources (utils/build-script)
+/src/
+# OBJROOT, SYMROOT, DSTROOT, sysroots and archives (utils/build-script)
+/out/
