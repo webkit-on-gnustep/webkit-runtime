@@ -1,0 +1,22 @@
+# Packages unpacked into the Devuan 4 sysroot. apt adds what they depend on.
+# One per line; "#" starts a comment. Only headers and libraries to link
+# against: nothing from the sysroot is shipped.
+
+# The C library, kernel headers and the compiler runtime clang links with
+# (crt files, libgcc); C++ comes from LLVM's libc++, built in the runtime.
+libc6-dev
+linux-libc-dev
+libgcc-10-dev
+
+# What the engine takes from the OS at run time (see the design's split):
+# the GPU stack, keyboard maps, fonts, a few long-stable libraries, sound.
+libegl-dev            # EGL (libglvnd)
+libgles-dev           # OpenGL ES
+libdrm-dev            # GPU buffer formats
+libxkbcommon-dev      # keyboard keysyms (WPEPlatform)
+libfontconfig-dev     # finding fonts (with the OS's configuration)
+libfreetype-dev       # font rasterising (also what Fontconfig uses)
+libexpat1-dev         # Fontconfig's and Mesa's XML parser
+zlib1g-dev            # compression
+libpng-dev            # PNG images
+libasound2-dev        # ALSA sound
