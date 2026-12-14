@@ -50,7 +50,7 @@ jobs:
         run: |
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -q
-          apt-get install -y -q --no-install-recommends ca-certificates curl zstd clang lld binutils git
+          apt-get install -y -q --no-install-recommends ca-certificates curl zstd clang lld binutils git gpgv
       - uses: actions/checkout@v4
       - name: Make and test the sysroot
         run: utils/build-script --preset "${{ matrix.preset }}" --sysroot

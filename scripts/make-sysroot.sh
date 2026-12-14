@@ -64,6 +64,12 @@ set -- -q -o "Dir::Etc::sourcelist=$work/apt/sources.list" -o Dir::Etc::sourcepa
 	-o "Dir::Cache=$work/apt/cache" -o "Dir::Cache::archives=$work/apt/archives" \
 	-o "APT::Architecture=$ARCH" -o "APT::Architectures::=$ARCH" \
 	-o Debug::NoLocking=1 -o APT::Install-Recommends=false -o APT::Get::List-Cleanup=false
+# Debian 13's apt checks signatures with Sequoia (sqv), which rejects
+# chimaera's signing key: its self-certification uses SHA-1. GnuPG's gpgv
+# still accepts it; the keyring itself is pinned by SHA-256 above.
+if command -v gpgv >/dev/null 2>&1; then
+	set -- "$@" -o APT::Key::GPGVCommand=gpgv
+fi
 mkdir -p "$work/apt/cache"
 say "apt: $SUITE ($ARCH) from $MIRROR"
 apt-get "$@" update >"$work/apt-update.log" 2>&1 || { cat "$work/apt-update.log" >&2; die "apt-get update failed"; }
