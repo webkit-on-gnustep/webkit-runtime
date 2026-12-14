@@ -17,6 +17,10 @@
 #include <libxml/xmlversion.h>
 #include <libxslt/xsltconfig.h>
 #include <libxslt/xslt.h>
+#include <unicode/uversion.h>
+#include <openssl/crypto.h>
+#include <hb.h>
+#include <hb-icu.h>
 
 __attribute__((visibility("default"))) size_t runtime_probe(void)
 {
@@ -32,5 +36,13 @@ __attribute__((visibility("default"))) size_t runtime_probe(void)
 	n += opus_get_version_string() != NULL;
 	xmlCheckVersion(LIBXML_VERSION);
 	n += (size_t)xsltLibxsltVersion;
+	{
+		UVersionInfo v;
+		u_getVersion(v);
+		n += v[0];
+	}
+	n += (size_t)OpenSSL_version_num();
+	n += hb_icu_get_unicode_funcs() != NULL;
+	n += hb_version_atleast(1, 0, 0);
 	return n;
 }

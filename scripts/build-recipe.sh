@@ -22,14 +22,14 @@ preset=${1:?usage: build-recipe.sh <preset> <name>}
 name=${2:?usage: build-recipe.sh <preset> <name>}
 recipe=$root/recipes/$name.env
 [ -f "$recipe" ] || die "no recipes/$name.env"
-NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK=
+NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK=
 # shellcheck disable=SC1090
 . "$recipe"
 : "${NAME:?} ${VERSION:?} ${URL:?} ${SHA256:?} ${BUILD:?}"
 out=${OUTROOT:-$root/out}
 # shellcheck disable=SC1090
 . "$root/targets/$preset/target.env"
-: "${TRIPLE:?}"
+: "${TRIPLE:?} ${ARCH:?}"
 
 "$root/scripts/toolchain.sh" "$preset"
 tc=$out/toolchains/$preset
@@ -104,6 +104,12 @@ autotools)
 		"$src/${SUBDIR:-.}/configure" --host="$TRIPLE" --prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" $OPTIONS &&
 		make -j"$(nproc 2>/dev/null || echo 4)" &&
 		make DESTDIR="$SYSROOT_DIR" install
+	} >"$log" 2>&1 ;;
+script)
+	{
+		src=$src obj=$obj OUT=$out VERSION=$VERSION ARCH=$ARCH TRIPLE=$TRIPLE \
+		SYSROOT_DIR=$SYSROOT_DIR RUNTIME_PREFIX=$RUNTIME_PREFIX LIBCXX=$out/runtime/$preset \
+		"$root/recipes/${SCRIPT:?}"
 	} >"$log" 2>&1 ;;
 *) die "recipes/$name.env: unknown BUILD=$BUILD" ;;
 esac || { tail -40 "$log" >&2; die "$NAME failed (see $log)"; }

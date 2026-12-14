@@ -42,7 +42,7 @@ so=$(mktemp -d "${TMPDIR:-/tmp}/runtime-test.XXXXXX")/libprobe.so
 # shellcheck disable=SC2086
 clang --target="$TRIPLE" --sysroot="$SYSROOT_DIR" -fuse-ld=lld -shared -fPIC -O2 \
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include" -o "$so" "$root/tests/runtime-link.c" \
-	-L"$lib" -Wl,--exclude-libs,ALL $links -lm -lpthread -ldl ||
+	-L"$lib" -Wl,--exclude-libs,ALL $links "$out/runtime/$preset/lib/libc++.a" -lm -lpthread -ldl ||
 	die "can't link the runtime's libraries into a shared library"
 exported=$("$nm" -D --defined-only "$so" | awk '{ print $3 }' | grep -v -x -e runtime_probe -e _init -e _fini || true)
 if [ -z "$exported" ]; then

@@ -8,3 +8,6 @@ libevent
 opus
 libxml2
 libxslt
+icu
+openssl
+harfbuzz
