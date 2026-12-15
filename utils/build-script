@@ -4,33 +4,45 @@
 #
 # utils/build-script: build WebKit's dependency libraries for a preset.
 # Shaped like webkit-engine's (Swift-style presets, Apple's roots); needs no
-# GNUstep. Being built up in steps; today it makes the sysroot.
+# GNUstep. Being built up in steps: the sysroot, then LLVM's libc++.
 #
 # Usage: utils/build-script --preset NAME [options]
 #   --preset NAME   a folder in targets/ (linux-amd64, linux-arm64)
 #   --sysroot       make the preset's sysroot (sysroots/) and test it
+#   --libcxx        build LLVM's libc++ (hermetic, static) against the
+#                   sysroot and test it; uses the published sysroot unless
+#                   --sysroot made one
 #   -h, --help      show this
 #
-# Output goes under out/ (OUTROOT): out/sysroots/, out/archives/.
+# Output goes under out/ (OUTROOT): out/sysroots/, out/runtime/<preset>/,
+# out/archives/.
 
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-usage() { sed -n '9,15s/^# \{0,1\}//p' "$root/utils/build-script"; }
+usage() { sed -n '9,19s/^# \{0,1\}//p' "$root/utils/build-script"; }
 die() { echo "build-script: $*" >&2; exit 2; }
 
-preset= sysroot=
+preset= sysroot= libcxx=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--preset) preset=${2:?--preset needs a name}; shift 2 ;;
 	--sysroot) sysroot=1; shift ;;
+	--libcxx) libcxx=1; shift ;;
 	-h|--help) usage; exit 0 ;;
 	*) echo "build-script: unknown option '$1'" >&2; usage >&2; exit 2 ;;
 	esac
 done
 [ -n "$preset" ] || die "pick a preset with --preset (see targets/)"
 [ -f "$root/targets/$preset/target.env" ] || die "no preset '$preset' (see targets/)"
-[ -n "$sysroot" ] || { usage >&2; exit 2; }
+[ -n "$sysroot$libcxx" ] || { usage >&2; exit 2; }
 
-"$root/scripts/make-sysroot.sh" "$preset"
-"$root/scripts/test-sysroot.sh" "$preset"
+if [ -n "$sysroot" ]; then
+	"$root/scripts/make-sysroot.sh" "$preset"
+	"$root/scripts/test-sysroot.sh" "$preset"
+fi
+if [ -n "$libcxx" ]; then
+	"$root/scripts/fetch-sysroot.sh" "$preset"
+	"$root/scripts/build-libcxx.sh" "$preset"
+	"$root/scripts/test-libcxx.sh" "$preset"
+fi

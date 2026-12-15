@@ -1,0 +1,52 @@
+# Builds LLVM's libc++ and libc++abi, static and hermetic, for linux-amd64 and
+# linux-arm64 against the published Devuan 4 sysroots, and proves them: a
+# C++23 program and shared library built with them need no libstdc++, no
+# GLIBCXX version and no glibc newer than 2.31, and the library exports no
+# std:: symbols. All the work is in utils/build-script --libcxx.
+name: libc++
+
+on:
+  pull_request:
+    paths:
+      - 'recipes/libcxx.env'
+      - 'scripts/build-libcxx.sh'
+      - 'scripts/test-libcxx.sh'
+      - 'scripts/fetch-sysroot.sh'
+      - 'tests/hello.cpp'
+      - 'utils/build-script'
+      - '.github/workflows/libcxx.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libcxx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  libcxx:
+    name: libc++ (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: debian:13
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [linux-amd64, linux-arm64]
+    steps:
+      - name: Tools
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates curl zstd xz-utils \
+            clang lld cmake ninja-build python3 binutils git
+      - uses: actions/checkout@v4
+      - name: Build and test libc++
+        run: utils/build-script --preset "${{ matrix.preset }}" --libcxx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libcxx-${{ matrix.preset }}
+          path: out/runtime/${{ matrix.preset }}/
+          if-no-files-found: error
