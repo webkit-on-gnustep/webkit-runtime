@@ -6,7 +6,10 @@
 # library in /opt/webkit-runtime/lib must be built for the preset's machine,
 # and tests/runtime-link.c, linked against them into a shared library with
 # --exclude-libs,ALL (as the engine links them), must export only its own
-# function: none of the libraries' symbols.
+# function: none of the libraries' symbols. Every shared (private) library
+# must be for the preset's machine, find the others through RUNPATH $ORIGIN,
+# have each library it needs in its own folder or the sysroot (the OS), and
+# ask for no glibc newer than the sysroot's.
 
 set -eu
 
@@ -34,6 +37,30 @@ for a in "$lib"/*.a; do
 	esac
 done
 
+# The private shared libraries.
+glibc=$(sed -n 's/^GLIBC=\([0-9.]*\).*/\1/p' "$SYSROOT_DIR/SYSROOT-INFO")
+for so in "$lib"/lib*.so.*; do
+	[ -f "$so" ] && [ ! -L "$so" ] || continue
+	b=$(basename "$so")
+	machine=$("$readelf" -h "$so" | sed -n 's/^ *Machine: *//p')
+	case $machine in *"$want"*) ;; *) echo "test-runtime: FAIL: $b is for $machine"; failed=1; continue ;; esac
+	"$readelf" -d "$so" | grep -q 'R\(UN\)\{0,1\}PATH.*\$ORIGIN' ||
+		{ echo "test-runtime: FAIL: $b has no RUNPATH \$ORIGIN"; failed=1; }
+	for n in $("$readelf" -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+		found=
+		for d in "$lib" "$SYSROOT_DIR/lib/$TRIPLE" "$SYSROOT_DIR/usr/lib/$TRIPLE" "$SYSROOT_DIR/lib" "$SYSROOT_DIR/usr/lib"; do
+			[ -e "$d/$n" ] && { found=1; break; }
+		done
+		[ -n "$found" ] || { echo "test-runtime: FAIL: $b needs $n, which isn't in the runtime or the OS"; failed=1; }
+	done
+	newest=$("$readelf" -VW "$so" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -t. -k1,1n -k2,2n -u | tail -1)
+	if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$glibc" | sort -t. -k1,1n -k2,2n | tail -1)" != "$glibc" ]; then
+		echo "test-runtime: FAIL: $b needs glibc $newest, newer than $glibc"; failed=1
+	else
+		echo "test-runtime: $b: $machine, RUNPATH \$ORIGIN, glibc ${newest:-any}"
+	fi
+done
+
 # Every recipe's LINK flags, later recipes first (they need the earlier ones).
 links=$(sed 's/#.*//' "$root/recipes/ORDER" | awk 'NF { print $1 }' | sed -n '1!G;h;$p' |
 	while read -r r; do (LINK=; . "$root/recipes/$r.env"; printf '%s ' "$LINK"); done)
@@ -41,7 +68,8 @@ echo "test-runtime: linking $links"
 so=$(mktemp -d "${TMPDIR:-/tmp}/runtime-test.XXXXXX")/libprobe.so
 # shellcheck disable=SC2086
 clang --target="$TRIPLE" --sysroot="$SYSROOT_DIR" -fuse-ld=lld -shared -fPIC -O2 \
-	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/harfbuzz" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libxml2" -o "$so" "$root/tests/runtime-link.c" \
+	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/harfbuzz" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libxml2" \
+	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/glib-2.0" -I"$lib/glib-2.0/include" -o "$so" "$root/tests/runtime-link.c" \
 	-L"$lib" -Wl,--exclude-libs,ALL $links "$out/runtime/$preset/lib/libc++.a" -lm -lpthread -ldl ||
 	die "can't link the runtime's libraries into a shared library"
 exported=$("$nm" -D --defined-only "$so" | awk '{ print $3 }' | grep -v -x -e runtime_probe -e _init -e _fini || true)

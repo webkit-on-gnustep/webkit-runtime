@@ -9,8 +9,10 @@
 # A recipe names its source (URL, SHA256), its build system (cmake, meson or
 # autotools: a configure script with --host),
 # an optional SUBDIR holding the build files, and OPTIONS. Libraries are
-# built static unless the recipe says otherwise. A recipe already installed
-# at the same version (and recipe contents) is skipped.
+# built static unless the recipe sets SHARED=1 (meson or cmake only): then
+# they are shared, find each other through RUNPATH $ORIGIN, and the static
+# libraries they link stay hidden inside them (--exclude-libs,ALL). A recipe
+# already installed at the same version (and recipe contents) is skipped.
 
 set -eu
 
@@ -22,7 +24,7 @@ preset=${1:?usage: build-recipe.sh <preset> <name>}
 name=${2:?usage: build-recipe.sh <preset> <name>}
 recipe=$root/recipes/$name.env
 [ -f "$recipe" ] || die "no recipes/$name.env"
-NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK=
+NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED=
 # shellcheck disable=SC1090
 . "$recipe"
 : "${NAME:?} ${VERSION:?} ${URL:?} ${SHA256:?} ${BUILD:?}"
@@ -71,7 +73,26 @@ obj=$out/obj/$preset/$NAME
 [ -e "$obj" ] && obj=$obj-$(date -u +%Y%m%d%H%M%S)
 mkdir -p "$obj"
 log=$obj/build.log
-say "$NAME $VERSION: building for $preset ($BUILD)"
+say "$NAME $VERSION: building for $preset ($BUILD${SHARED:+, shared})"
+
+# Shared libraries: their own link flags. The single quotes keep $ORIGIN for
+# the dynamic linker; meson and cmake escape it for ninja and the shell.
+meson_lib=-Ddefault_library=static meson_extra= cmake_lib=-DBUILD_SHARED_LIBS=OFF
+if [ -n "$SHARED" ]; then
+	case $BUILD in
+	meson)
+		meson_lib=-Ddefault_library=shared
+		meson_extra="--cross-file $obj/shared.cross"
+		# A second cross file overrides the link arguments of the first.
+		{
+			echo '[built-in options]'
+			sed -n '/^c\(pp\)\{0,1\}_link_args/s/\]$/, '"'"'-Wl,--exclude-libs,ALL'"'"', '"'"'-Wl,--enable-new-dtags'"'"', '"'"'-Wl,-rpath,$ORIGIN'"'"']/p' "$tc/meson.cross"
+		} >"$obj/shared.cross" ;;
+	cmake)
+		cmake_lib="-DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_RPATH=\$ORIGIN -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--exclude-libs,ALL" ;;
+	*) die "recipes/$name.env: SHARED=1 needs BUILD=meson or cmake" ;;
+	esac
+fi
 # shellcheck disable=SC2086
 case $BUILD in
 cmake)
@@ -79,15 +100,15 @@ cmake)
 		cmake -S "$src/${SUBDIR:-.}" -B "$obj" -G Ninja \
 			-DCMAKE_TOOLCHAIN_FILE="$tc/cmake.toolchain" -DCMAKE_BUILD_TYPE=Release \
 			-DCMAKE_INSTALL_PREFIX="$RUNTIME_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
-			-DBUILD_SHARED_LIBS=OFF $OPTIONS &&
+			$cmake_lib $OPTIONS &&
 		ninja -C "$obj" &&
 		DESTDIR=$SYSROOT_DIR ninja -C "$obj" install
 	} >"$log" 2>&1 ;;
 meson)
 	{
-		meson setup "$obj" "$src/${SUBDIR:-.}" --cross-file "$tc/meson.cross" \
+		meson setup "$obj" "$src/${SUBDIR:-.}" --cross-file "$tc/meson.cross" $meson_extra \
 			--prefix "$RUNTIME_PREFIX" --libdir lib --buildtype release \
-			-Ddefault_library=static -Dwrap_mode=nodownload $OPTIONS &&
+			$meson_lib -Dwrap_mode=nodownload $OPTIONS &&
 		ninja -C "$obj" &&
 		DESTDIR=$SYSROOT_DIR meson install -C "$obj" --no-rebuild
 	} >"$log" 2>&1 ;;
