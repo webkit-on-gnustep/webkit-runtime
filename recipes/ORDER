@@ -14,3 +14,7 @@ harfbuzz
 libffi
 pcre2
 glib
+nghttp2
+libpsl
+glib-networking
+libsoup
