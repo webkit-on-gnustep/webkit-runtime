@@ -1,0 +1,30 @@
+#!/bin/sh
+# Copyright (C) 2026 Joseph Maloney
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Builds ICU for the preset (run by scripts/build-recipe.sh, which sets src,
+# obj, OUT, TRIPLE, SYSROOT_DIR, RUNTIME_PREFIX, LIBCXX). ICU's cross build
+# needs ICU's own tools built for the build machine first; that host build is
+# done once per ICU version and shared by every preset.
+set -eu
+host=$OUT/obj/host/icu-$VERSION
+if [ ! -x "$host/bin/icupkg" ]; then
+	mkdir -p "$host"
+	(cd "$host" && CC=clang CXX=clang++ "$src/source/configure" \
+		--disable-tests --disable-samples --disable-extras --disable-icuio --disable-layoutex &&
+		make -j"$(nproc)")
+fi
+cd "$obj"
+CC="clang --target=$TRIPLE --sysroot=$SYSROOT_DIR" \
+CXX="clang++ --target=$TRIPLE --sysroot=$SYSROOT_DIR" \
+AR=llvm-ar RANLIB=llvm-ranlib \
+CFLAGS="-O2 -fPIC -fvisibility=hidden" \
+CXXFLAGS="-O2 -fPIC -fvisibility=hidden -nostdinc++ -isystem $LIBCXX/include/c++/v1 -stdlib=libc++" \
+LDFLAGS="-fuse-ld=lld -L$LIBCXX/lib" \
+"$src/source/configure" --host="$TRIPLE" --with-cross-build="$host" \
+	--prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" \
+	--enable-static --disable-shared --with-data-packaging=static \
+	--disable-tests --disable-samples --disable-extras --disable-tools \
+	--disable-icuio --disable-layoutex
+make -j"$(nproc)"
+make DESTDIR="$SYSROOT_DIR" install

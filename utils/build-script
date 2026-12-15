@@ -4,7 +4,8 @@
 #
 # utils/build-script: build WebKit's dependency libraries for a preset.
 # Shaped like webkit-engine's (Swift-style presets, Apple's roots); needs no
-# GNUstep. Being built up in steps: the sysroot, then LLVM's libc++.
+# GNUstep. Being built up in steps: the sysroot, LLVM's libc++, then the
+# libraries in recipes/ORDER.
 #
 # Usage: utils/build-script --preset NAME [options]
 #   --preset NAME   a folder in targets/ (linux-amd64, linux-arm64)
@@ -12,6 +13,9 @@
 #   --libcxx        build LLVM's libc++ (hermetic, static) against the
 #                   sysroot and test it; uses the published sysroot unless
 #                   --sysroot made one
+#   --runtime       build the libraries in recipes/ORDER into the sysroot at
+#                   /opt/webkit-runtime and test them (builds libc++ first
+#                   if there is none)
 #   -h, --help      show this
 #
 # Output goes under out/ (OUTROOT): out/sysroots/, out/runtime/<preset>/,
@@ -20,22 +24,23 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-usage() { sed -n '9,19s/^# \{0,1\}//p' "$root/utils/build-script"; }
+usage() { sed -n '10,24s/^# \{0,1\}//p' "$root/utils/build-script"; }
 die() { echo "build-script: $*" >&2; exit 2; }
 
-preset= sysroot= libcxx=
+preset= sysroot= libcxx= runtime=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--preset) preset=${2:?--preset needs a name}; shift 2 ;;
 	--sysroot) sysroot=1; shift ;;
 	--libcxx) libcxx=1; shift ;;
+	--runtime) runtime=1; shift ;;
 	-h|--help) usage; exit 0 ;;
 	*) echo "build-script: unknown option '$1'" >&2; usage >&2; exit 2 ;;
 	esac
 done
 [ -n "$preset" ] || die "pick a preset with --preset (see targets/)"
 [ -f "$root/targets/$preset/target.env" ] || die "no preset '$preset' (see targets/)"
-[ -n "$sysroot$libcxx" ] || { usage >&2; exit 2; }
+[ -n "$sysroot$libcxx$runtime" ] || { usage >&2; exit 2; }
 
 if [ -n "$sysroot" ]; then
 	"$root/scripts/make-sysroot.sh" "$preset"
@@ -45,4 +50,12 @@ if [ -n "$libcxx" ]; then
 	"$root/scripts/fetch-sysroot.sh" "$preset"
 	"$root/scripts/build-libcxx.sh" "$preset"
 	"$root/scripts/test-libcxx.sh" "$preset"
+fi
+if [ -n "$runtime" ]; then
+	"$root/scripts/fetch-sysroot.sh" "$preset"
+	[ -f "${OUTROOT:-$root/out}/runtime/$preset/lib/libc++.a" ] || "$root/scripts/build-libcxx.sh" "$preset"
+	sed 's/#.*//' "$root/recipes/ORDER" | awk 'NF { print $1 }' | while read -r r; do
+		"$root/scripts/build-recipe.sh" "$preset" "$r" || exit 1
+	done
+	"$root/scripts/test-runtime.sh" "$preset"
 fi

@@ -1,0 +1,50 @@
+# Builds the runtime's libraries (recipes/ORDER) for linux-amd64 and
+# linux-arm64 against the published Devuan 4 sysroots, with clang, lld and
+# the runtime's own libc++, into the sysroot at /opt/webkit-runtime, and
+# tests them: built for the right machine, and linked into a shared library
+# with --exclude-libs,ALL (as the engine links them) nothing of theirs is
+# exported. All the work is in utils/build-script --runtime.
+name: Runtime
+
+on:
+  pull_request:
+    paths:
+      - 'recipes/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'targets/**'
+      - 'utils/build-script'
+      - '.github/workflows/runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: runtime (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: debian:13
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [linux-amd64, linux-arm64]
+    steps:
+      - name: Tools
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates curl zstd xz-utils bzip2 \
+            clang lld llvm cmake ninja-build meson pkgconf python3 binutils git nasm make
+      - uses: actions/checkout@v4
+      - name: Build and test the runtime
+        run: utils/build-script --preset "${{ matrix.preset }}" --runtime
+      - name: Logs
+        if: failure()
+        run: find out/obj -name '*.log' -newer recipes/ORDER -exec sh -c 'echo "== $1"; tail -60 "$1"' sh {} \;
