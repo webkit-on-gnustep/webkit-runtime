@@ -10,7 +10,8 @@
 # autotools: a configure script with --host),
 # an optional SUBDIR holding the build files, and OPTIONS. Libraries are
 # built static unless the recipe sets SHARED=1 (meson or cmake only): then
-# they are shared, find each other through RUNPATH $ORIGIN, and the static
+# they are shared, find each other through RUNPATH $ORIGIN (plus RPATH, for
+# a library installed deeper, such as a GIO module), and the static
 # libraries they link stay hidden inside them (--exclude-libs,ALL). A recipe
 # already installed at the same version (and recipe contents) is skipped.
 
@@ -24,7 +25,7 @@ preset=${1:?usage: build-recipe.sh <preset> <name>}
 name=${2:?usage: build-recipe.sh <preset> <name>}
 recipe=$root/recipes/$name.env
 [ -f "$recipe" ] || die "no recipes/$name.env"
-NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED=
+NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED= RPATH=
 # shellcheck disable=SC1090
 . "$recipe"
 : "${NAME:?} ${VERSION:?} ${URL:?} ${SHA256:?} ${BUILD:?}"
@@ -39,7 +40,7 @@ tc=$out/toolchains/$preset
 . "$tc/env"
 
 stamp=$SYSROOT_DIR$RUNTIME_PREFIX/.recipes/$NAME
-want=$(cat "$recipe" | cksum)
+want=$(cat "$recipe" "$0" | cksum)	# the recipe, and how recipes are built
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
 	say "$NAME $VERSION: already built"
 	exit 0
@@ -73,6 +74,10 @@ obj=$out/obj/$preset/$NAME
 [ -e "$obj" ] && obj=$obj-$(date -u +%Y%m%d%H%M%S)
 mkdir -p "$obj"
 log=$obj/build.log
+# To find the .pc files this recipe installs: meson, autotools and scripts
+# install them fresh (newer than this), and cmake, which keeps the source's
+# timestamps, lists them in its install_manifest.txt.
+touch "$obj/.started"
 say "$NAME $VERSION: building for $preset ($BUILD${SHARED:+, shared})"
 
 # Shared libraries: their own link flags. The single quotes keep $ORIGIN for
@@ -86,10 +91,10 @@ if [ -n "$SHARED" ]; then
 		# A second cross file overrides the link arguments of the first.
 		{
 			echo '[built-in options]'
-			sed -n '/^c\(pp\)\{0,1\}_link_args/s/\]$/, '"'"'-Wl,--exclude-libs,ALL'"'"', '"'"'-Wl,--enable-new-dtags'"'"', '"'"'-Wl,-rpath,$ORIGIN'"'"']/p' "$tc/meson.cross"
+			sed -n '/^c\(pp\)\{0,1\}_link_args/s|\]$|, '"'"'-Wl,--exclude-libs,ALL'"'"', '"'"'-Wl,--enable-new-dtags'"'"', '"'"'-Wl,-rpath,$ORIGIN'"${RPATH:+:$RPATH}'"']|p' "$tc/meson.cross"
 		} >"$obj/shared.cross" ;;
 	cmake)
-		cmake_lib="-DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_RPATH=\$ORIGIN -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--exclude-libs,ALL" ;;
+		cmake_lib="-DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_RPATH=\$ORIGIN${RPATH:+;$RPATH} -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--exclude-libs,ALL" ;;
 	*) die "recipes/$name.env: SHARED=1 needs BUILD=meson or cmake" ;;
 	esac
 fi
@@ -134,6 +139,36 @@ script)
 	} >"$log" 2>&1 ;;
 *) die "recipes/$name.env: unknown BUILD=$BUILD" ;;
 esac || { tail -40 "$log" >&2; die "$NAME failed (see $log)"; }
+
+# A static library needs its private dependencies (Libs.private: -lm and the
+# like; Requires.private: other libraries) wherever it is linked, and meson
+# doesn't use them when linking one into a shared library. So in the .pc
+# files this recipe installed, they become part of Libs and Requires.
+merge() {	# merge <pc> <field>: <field>.private joins <field> (added if missing)
+	priv=$(sed -n "s/^$2\\.private:[[:space:]]*//p" "$1" | tr '\n' ' ')
+	priv=${priv% }
+	[ -n "$priv" ] || return 0
+	if grep -q "^$2:" "$1"; then
+		sed -e "/^$2\\.private:/d" -e "s|^$2:\\(.*\\)\$|$2:\\1 $priv|" "$1"
+	else
+		sed -e "s|^$2\\.private:.*|$2: $priv|" "$1"
+	fi >"$1.new" && mv "$1.new" "$1"
+	say "$NAME: $(basename "$1"): $2.private merged into $2"
+}
+if [ -z "$SHARED" ]; then
+	{
+		find "$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig" "$SYSROOT_DIR$RUNTIME_PREFIX/share/pkgconfig" \
+			-name '*.pc' -newer "$obj/.started" 2>/dev/null || :	# share/pkgconfig may not exist
+		[ -f "$obj/install_manifest.txt" ] && grep '\.pc$' "$obj/install_manifest.txt" || :
+	} | while read -r pc; do
+		# cmake's manifest leaves out DESTDIR (the sysroot).
+		[ -f "$pc" ] || pc=$SYSROOT_DIR$pc
+		[ -f "$pc" ] && echo "$pc"
+	done | sort -u | while read -r pc; do
+		merge "$pc" Libs
+		merge "$pc" Requires
+	done
+fi
 
 mkdir -p "$(dirname "$stamp")"
 printf '%s\n' "$want" >"$stamp"

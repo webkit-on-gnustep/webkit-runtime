@@ -39,13 +39,19 @@ done
 
 # The private shared libraries.
 glibc=$(sed -n 's/^GLIBC=\([0-9.]*\).*/\1/p' "$SYSROOT_DIR/SYSROOT-INFO")
-for so in "$lib"/lib*.so.*; do
+for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so; do
 	[ -f "$so" ] && [ ! -L "$so" ] || continue
-	b=$(basename "$so")
+	b=${so#"$lib"/}
 	machine=$("$readelf" -h "$so" | sed -n 's/^ *Machine: *//p')
 	case $machine in *"$want"*) ;; *) echo "test-runtime: FAIL: $b is for $machine"; failed=1; continue ;; esac
-	"$readelf" -d "$so" | grep -q 'R\(UN\)\{0,1\}PATH.*\$ORIGIN' ||
-		{ echo "test-runtime: FAIL: $b has no RUNPATH \$ORIGIN"; failed=1; }
+	rp=$("$readelf" -d "$so" | sed -n 's/.*R\(UN\)\{0,1\}PATH.*\[\(.*\)\]/\2/p')
+	case :$rp: in
+	*:\$ORIGIN:*) ;;
+	*) echo "test-runtime: FAIL: $b has no RUNPATH \$ORIGIN"; failed=1 ;;
+	esac
+	for e in $(echo "$rp" | tr ':' ' '); do
+		case $e in \$ORIGIN|\$ORIGIN/*) ;; *) echo "test-runtime: FAIL: $b has RUNPATH $e, which isn't relative to \$ORIGIN"; failed=1 ;; esac
+	done
 	for n in $("$readelf" -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
 		found=
 		for d in "$lib" "$SYSROOT_DIR/lib/$TRIPLE" "$SYSROOT_DIR/usr/lib/$TRIPLE" "$SYSROOT_DIR/lib" "$SYSROOT_DIR/usr/lib"; do
@@ -69,7 +75,7 @@ so=$(mktemp -d "${TMPDIR:-/tmp}/runtime-test.XXXXXX")/libprobe.so
 # shellcheck disable=SC2086
 clang --target="$TRIPLE" --sysroot="$SYSROOT_DIR" -fuse-ld=lld -shared -fPIC -O2 \
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/harfbuzz" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libxml2" \
-	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/glib-2.0" -I"$lib/glib-2.0/include" -o "$so" "$root/tests/runtime-link.c" \
+	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/glib-2.0" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libsoup-3.0" -I"$lib/glib-2.0/include" -o "$so" "$root/tests/runtime-link.c" \
 	-L"$lib" -Wl,--exclude-libs,ALL $links "$out/runtime/$preset/lib/libc++.a" -lm -lpthread -ldl ||
 	die "can't link the runtime's libraries into a shared library"
 exported=$("$nm" -D --defined-only "$so" | awk '{ print $3 }' | grep -v -x -e runtime_probe -e _init -e _fini || true)
