@@ -11,3 +11,6 @@ libxslt
 icu
 openssl
 harfbuzz
+libffi
+pcre2
+glib
