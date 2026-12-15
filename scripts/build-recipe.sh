@@ -40,7 +40,7 @@ tc=$out/toolchains/$preset
 . "$tc/env"
 
 stamp=$SYSROOT_DIR$RUNTIME_PREFIX/.recipes/$NAME
-want=$(cat "$recipe" "$0" | cksum)	# the recipe, and how recipes are built
+want=$(cat "$recipe" ${SCRIPT:+"$root/recipes/$SCRIPT"} "$0" | cksum)	# the recipe, its script, and how recipes are built
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
 	say "$NAME $VERSION: already built"
 	exit 0

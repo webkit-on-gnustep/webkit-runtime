@@ -1,0 +1,37 @@
+#!/bin/sh
+# Copyright (C) 2026 Joseph Maloney
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Builds FFmpeg for the preset with its own configure (run by
+# scripts/build-recipe.sh, which sets src, obj, ARCH, TRIPLE, SYSROOT_DIR,
+# RUNTIME_PREFIX). Shared libraries named lib*-webkit, RUNPATH $ORIGIN, and
+# for each one a .pc under the usual name too, so gst-libav finds them.
+set -eu
+case $ARCH in
+amd64) arch=x86_64 ;;
+arm64) arch=aarch64 ;;
+*) echo "ffmpeg: no arch for $ARCH" >&2; exit 1 ;;
+esac
+target="--target=$TRIPLE --sysroot=$SYSROOT_DIR"
+cd "$obj"
+"$src/configure" \
+	--prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" \
+	--enable-cross-compile --target-os=linux --arch="$arch" \
+	--cc=clang --cxx=clang++ --ld=clang --host-cc=clang --host-ld=clang --nm=llvm-nm --ar=llvm-ar --ranlib=llvm-ranlib --strip=llvm-strip \
+	--x86asmexe=nasm --pkg-config=pkg-config \
+	--extra-cflags="$target -fPIC" --extra-ldflags="$target -fuse-ld=lld" \
+	--enable-shared --disable-static --enable-pic --build-suffix=-webkit \
+	--disable-programs --disable-doc --disable-avdevice --disable-network \
+	--disable-autodetect --enable-zlib --disable-debug
+make -j"$(nproc)"
+make DESTDIR="$SYSROOT_DIR" install
+# The libraries find each other in their own folder. Set afterwards with
+# patchelf: FFmpeg's makefiles expand link flags more than once, which eats
+# a $ORIGIN passed in through them.
+for so in "$SYSROOT_DIR$RUNTIME_PREFIX"/lib/lib*-webkit.so.*; do
+	[ -L "$so" ] || patchelf --set-rpath '$ORIGIN' "$so"
+done
+pc=$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig
+for f in "$pc"/lib*-webkit.pc; do
+	cp "$f" "$pc/$(basename "$f" -webkit.pc).pc"
+done

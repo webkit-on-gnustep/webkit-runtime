@@ -24,6 +24,9 @@
 #include <glib.h>
 #include <gio/gio.h>
 #include <libsoup/soup.h>
+#include <gst/gst.h>
+#include <gst/app/gstappsink.h>
+#include <gst/pbutils/pbutils.h>
 
 __attribute__((visibility("default"))) size_t runtime_probe(void)
 {
@@ -32,6 +35,12 @@ __attribute__((visibility("default"))) size_t runtime_probe(void)
 
 	n += ZSTD_versionNumber();
 	n += glib_major_version + (g_type_from_name("GObject") != 0) + (g_file_new_for_path("/") != NULL) + soup_get_major_version();
+	{
+		guint major, minor, micro, nano;
+		gst_version(&major, &minor, &micro, &nano);
+		n += major + (gst_app_sink_get_type() != 0);
+		gst_pb_utils_init();
+	}
 	n += BrotliEncoderVersion();
 	n += jpeg_std_error(&jerr) != NULL;
 	n += (size_t)sqlite3_libversion_number();

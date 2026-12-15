@@ -39,9 +39,10 @@ done
 
 # The private shared libraries.
 glibc=$(sed -n 's/^GLIBC=\([0-9.]*\).*/\1/p' "$SYSROOT_DIR/SYSROOT-INFO")
-for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so; do
+for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so "$lib"/gstreamer-1.0/*.so \
+	"$SYSROOT_DIR$RUNTIME_PREFIX"/libexec/gstreamer-1.0/* "$SYSROOT_DIR$RUNTIME_PREFIX"/bin/gst-*; do
 	[ -f "$so" ] && [ ! -L "$so" ] || continue
-	b=${so#"$lib"/}
+	b=${so#"$SYSROOT_DIR$RUNTIME_PREFIX"/}
 	machine=$("$readelf" -h "$so" | sed -n 's/^ *Machine: *//p')
 	case $machine in *"$want"*) ;; *) echo "test-runtime: FAIL: $b is for $machine"; failed=1; continue ;; esac
 	rp=$("$readelf" -d "$so" | sed -n 's/.*R\(UN\)\{0,1\}PATH.*\[\(.*\)\]/\2/p')
@@ -75,7 +76,8 @@ so=$(mktemp -d "${TMPDIR:-/tmp}/runtime-test.XXXXXX")/libprobe.so
 # shellcheck disable=SC2086
 clang --target="$TRIPLE" --sysroot="$SYSROOT_DIR" -fuse-ld=lld -shared -fPIC -O2 \
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/harfbuzz" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libxml2" \
-	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/glib-2.0" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libsoup-3.0" -I"$lib/glib-2.0/include" -o "$so" "$root/tests/runtime-link.c" \
+	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/glib-2.0" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libsoup-3.0" \
+	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/gstreamer-1.0" -I"$lib/gstreamer-1.0/include" -I"$lib/glib-2.0/include" -o "$so" "$root/tests/runtime-link.c" \
 	-L"$lib" -Wl,--exclude-libs,ALL $links "$out/runtime/$preset/lib/libc++.a" -lm -lpthread -ldl ||
 	die "can't link the runtime's libraries into a shared library"
 exported=$("$nm" -D --defined-only "$so" | awk '{ print $3 }' | grep -v -x -e runtime_probe -e _init -e _fini || true)
