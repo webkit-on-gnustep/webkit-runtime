@@ -158,8 +158,8 @@ merge() {	# merge <pc> <field>: <field>.private joins <field> (added if missing)
 if [ -z "$SHARED" ]; then
 	{
 		find "$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig" "$SYSROOT_DIR$RUNTIME_PREFIX/share/pkgconfig" \
-			-name '*.pc' -newer "$obj/.started" 2>/dev/null
-		[ -f "$obj/install_manifest.txt" ] && grep '\.pc$' "$obj/install_manifest.txt"
+			-name '*.pc' -newer "$obj/.started" 2>/dev/null || :	# share/pkgconfig may not exist
+		[ -f "$obj/install_manifest.txt" ] && grep '\.pc$' "$obj/install_manifest.txt" || :
 	} | while read -r pc; do
 		# cmake's manifest leaves out DESTDIR (the sysroot).
 		[ -f "$pc" ] || pc=$SYSROOT_DIR$pc
