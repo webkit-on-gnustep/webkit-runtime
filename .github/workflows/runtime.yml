@@ -41,7 +41,7 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -q
           apt-get install -y -q --no-install-recommends ca-certificates curl zstd xz-utils bzip2 \
-            clang lld llvm cmake ninja-build meson pkgconf python3 binutils git nasm make flex bison libglib2.0-dev-bin
+            clang lld llvm cmake ninja-build meson pkgconf python3 binutils git nasm make flex bison libglib2.0-dev-bin patchelf
       - uses: actions/checkout@v4
       - name: Build and test the runtime
         run: utils/build-script --preset "${{ matrix.preset }}" --runtime

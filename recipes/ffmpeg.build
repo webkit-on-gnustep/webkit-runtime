@@ -23,11 +23,14 @@ cd "$obj"
 	--enable-shared --disable-static --enable-pic --build-suffix=-webkit \
 	--disable-programs --disable-doc --disable-avdevice --disable-network \
 	--disable-autodetect --enable-zlib --disable-debug
-# The libraries find each other in their own folder. In make, \$$ORIGIN
-# reaches the shell as \$ORIGIN and the linker as $ORIGIN.
-printf '%s\n' 'SHFLAGS += -Wl,--enable-new-dtags -Wl,-rpath,\$$ORIGIN' >>ffbuild/config.mak
 make -j"$(nproc)"
 make DESTDIR="$SYSROOT_DIR" install
+# The libraries find each other in their own folder. Set afterwards with
+# patchelf: FFmpeg's makefiles expand link flags more than once, which eats
+# a $ORIGIN passed in through them.
+for so in "$SYSROOT_DIR$RUNTIME_PREFIX"/lib/lib*-webkit.so.*; do
+	[ -L "$so" ] || patchelf --set-rpath '$ORIGIN' "$so"
+done
 pc=$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig
 for f in "$pc"/lib*-webkit.pc; do
 	cp "$f" "$pc/$(basename "$f" -webkit.pc).pc"
