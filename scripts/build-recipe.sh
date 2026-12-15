@@ -40,7 +40,7 @@ tc=$out/toolchains/$preset
 . "$tc/env"
 
 stamp=$SYSROOT_DIR$RUNTIME_PREFIX/.recipes/$NAME
-want=$(cat "$recipe" | cksum)
+want=$(cat "$recipe" "$0" | cksum)	# the recipe, and how recipes are built
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
 	say "$NAME $VERSION: already built"
 	exit 0
@@ -137,16 +137,26 @@ script)
 *) die "recipes/$name.env: unknown BUILD=$BUILD" ;;
 esac || { tail -40 "$log" >&2; die "$NAME failed (see $log)"; }
 
-# A static library needs its Libs.private (-lm and the like) wherever it is
-# linked, and meson doesn't use them when linking one into a shared library.
-# So in the .pc files this recipe installed, they become part of Libs.
+# A static library needs its private dependencies (Libs.private: -lm and the
+# like; Requires.private: other libraries) wherever it is linked, and meson
+# doesn't use them when linking one into a shared library. So in the .pc
+# files this recipe installed, they become part of Libs and Requires.
+merge() {	# merge <pc> <field>: <field>.private joins <field> (added if missing)
+	priv=$(sed -n "s/^$2\\.private:[[:space:]]*//p" "$1" | tr '\n' ' ')
+	priv=${priv% }
+	[ -n "$priv" ] || return 0
+	if grep -q "^$2:" "$1"; then
+		sed -e "/^$2\\.private:/d" -e "s|^$2:\\(.*\\)\$|$2:\\1 $priv|" "$1"
+	else
+		sed -e "s|^$2\\.private:.*|$2: $priv|" "$1"
+	fi >"$1.new" && mv "$1.new" "$1"
+	say "$NAME: $(basename "$1"): $2.private merged into $2"
+}
 if [ -z "$SHARED" ]; then
 	find "$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig" "$SYSROOT_DIR$RUNTIME_PREFIX/share/pkgconfig" \
 		-name '*.pc' -newer "$obj/.started" 2>/dev/null | while read -r pc; do
-		priv=$(sed -n 's/^Libs\.private:[[:space:]]*//p' "$pc" | tr '\n' ' ')
-		[ -n "${priv% }" ] || continue
-		sed -e '/^Libs\.private:/d' -e "s|^Libs:\(.*\)\$|Libs:\1 ${priv% }|" "$pc" >"$pc.new" && mv "$pc.new" "$pc"
-		say "$NAME: $(basename "$pc"): Libs.private merged into Libs"
+		merge "$pc" Libs
+		merge "$pc" Requires
 	done
 fi
 
