@@ -160,8 +160,11 @@ if [ -z "$SHARED" ]; then
 		find "$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig" "$SYSROOT_DIR$RUNTIME_PREFIX/share/pkgconfig" \
 			-name '*.pc' -newer "$obj/.started" 2>/dev/null
 		[ -f "$obj/install_manifest.txt" ] && grep '\.pc$' "$obj/install_manifest.txt"
-	} | sort -u | while read -r pc; do
-		[ -f "$pc" ] || continue
+	} | while read -r pc; do
+		# cmake's manifest leaves out DESTDIR (the sysroot).
+		[ -f "$pc" ] || pc=$SYSROOT_DIR$pc
+		[ -f "$pc" ] && echo "$pc"
+	done | sort -u | while read -r pc; do
 		merge "$pc" Libs
 		merge "$pc" Requires
 	done
