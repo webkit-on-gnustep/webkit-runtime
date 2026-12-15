@@ -1,0 +1,23 @@
+#!/bin/sh
+# Copyright (C) 2026 Joseph Maloney
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Builds libvpx for the preset with its own configure (run by
+# scripts/build-recipe.sh, which sets src, obj, ARCH, TRIPLE, SYSROOT_DIR,
+# RUNTIME_PREFIX). Static library and headers only.
+set -eu
+case $ARCH in
+amd64) target=x86_64-linux-gcc ;;
+arm64) target=arm64-linux-gcc ;;
+*) echo "libvpx: no target for $ARCH" >&2; exit 1 ;;
+esac
+cc="clang --target=$TRIPLE --sysroot=$SYSROOT_DIR"
+cd "$obj"
+CC=$cc CXX="clang++ --target=$TRIPLE --sysroot=$SYSROOT_DIR" LD=$cc AR=llvm-ar AS=nasm STRIP=llvm-strip \
+CFLAGS="-fPIC -fvisibility=hidden" CXXFLAGS="-fPIC -fvisibility=hidden" LDFLAGS="-fuse-ld=lld" \
+"$src/configure" --target="$target" --prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" \
+	--enable-static --disable-shared --enable-pic --enable-vp8 --enable-vp9 \
+	--disable-examples --disable-tools --disable-docs --disable-unit-tests \
+	--disable-install-bins --disable-install-srcs
+make -j"$(nproc)"
+make DESTDIR="$SYSROOT_DIR" install
