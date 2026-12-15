@@ -44,8 +44,14 @@ for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so; do
 	b=${so#"$lib"/}
 	machine=$("$readelf" -h "$so" | sed -n 's/^ *Machine: *//p')
 	case $machine in *"$want"*) ;; *) echo "test-runtime: FAIL: $b is for $machine"; failed=1; continue ;; esac
-	"$readelf" -d "$so" | grep -q 'R\(UN\)\{0,1\}PATH.*\$ORIGIN' ||
-		{ echo "test-runtime: FAIL: $b has no RUNPATH \$ORIGIN"; failed=1; }
+	rp=$("$readelf" -d "$so" | sed -n 's/.*R\(UN\)\{0,1\}PATH.*\[\(.*\)\]/\2/p')
+	case :$rp: in
+	*:\$ORIGIN:*) ;;
+	*) echo "test-runtime: FAIL: $b has no RUNPATH \$ORIGIN"; failed=1 ;;
+	esac
+	for e in $(echo "$rp" | tr ':' ' '); do
+		case $e in \$ORIGIN|\$ORIGIN/*) ;; *) echo "test-runtime: FAIL: $b has RUNPATH $e, which isn't relative to \$ORIGIN"; failed=1 ;; esac
+	done
 	for n in $("$readelf" -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
 		found=
 		for d in "$lib" "$SYSROOT_DIR/lib/$TRIPLE" "$SYSROOT_DIR/usr/lib/$TRIPLE" "$SYSROOT_DIR/lib" "$SYSROOT_DIR/usr/lib"; do

@@ -74,6 +74,7 @@ obj=$out/obj/$preset/$NAME
 [ -e "$obj" ] && obj=$obj-$(date -u +%Y%m%d%H%M%S)
 mkdir -p "$obj"
 log=$obj/build.log
+touch "$obj/.started"
 say "$NAME $VERSION: building for $preset ($BUILD${SHARED:+, shared})"
 
 # Shared libraries: their own link flags. The single quotes keep $ORIGIN for
@@ -135,6 +136,19 @@ script)
 	} >"$log" 2>&1 ;;
 *) die "recipes/$name.env: unknown BUILD=$BUILD" ;;
 esac || { tail -40 "$log" >&2; die "$NAME failed (see $log)"; }
+
+# A static library needs its Libs.private (-lm and the like) wherever it is
+# linked, and meson doesn't use them when linking one into a shared library.
+# So in the .pc files this recipe installed, they become part of Libs.
+if [ -z "$SHARED" ]; then
+	find "$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig" "$SYSROOT_DIR$RUNTIME_PREFIX/share/pkgconfig" \
+		-name '*.pc' -newer "$obj/.started" 2>/dev/null | while read -r pc; do
+		priv=$(sed -n 's/^Libs\.private:[[:space:]]*//p' "$pc" | tr '\n' ' ')
+		[ -n "${priv% }" ] || continue
+		sed -e '/^Libs\.private:/d' -e "s|^Libs:\(.*\)\$|Libs:\1 ${priv% }|" "$pc" >"$pc.new" && mv "$pc.new" "$pc"
+		say "$NAME: $(basename "$pc"): Libs.private merged into Libs"
+	done
+fi
 
 mkdir -p "$(dirname "$stamp")"
 printf '%s\n' "$want" >"$stamp"
