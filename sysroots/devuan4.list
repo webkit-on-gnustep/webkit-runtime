@@ -13,6 +13,7 @@ libgcc-10-dev
 libegl-dev            # EGL (libglvnd)
 libgles-dev           # OpenGL ES
 libdrm-dev            # GPU buffer formats
+libepoxy-dev          # GL function dispatch (WPE)
 libxkbcommon-dev      # keyboard keysyms (WPEPlatform)
 libfontconfig-dev     # finding fonts (with the OS's configuration)
 libfreetype-dev       # font rasterising (also what Fontconfig uses)
