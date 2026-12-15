@@ -16,6 +16,8 @@
 #   --runtime       build the libraries in recipes/ORDER into the sysroot at
 #                   /opt/webkit-runtime and test them (builds libc++ first
 #                   if there is none)
+#   --archive       with --runtime: pack it into out/archives/runtime-NAME.tar.zst
+#                   (scripts/archive-runtime.sh)
 #   -h, --help      show this
 #
 # Output goes under out/ (OUTROOT): out/sysroots/, out/runtime/<preset>/,
@@ -24,16 +26,17 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-usage() { sed -n '10,24s/^# \{0,1\}//p' "$root/utils/build-script"; }
+usage() { sed -n '10,26s/^# \{0,1\}//p' "$root/utils/build-script"; }
 die() { echo "build-script: $*" >&2; exit 2; }
 
-preset= sysroot= libcxx= runtime=
+preset= sysroot= libcxx= runtime= archive=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--preset) preset=${2:?--preset needs a name}; shift 2 ;;
 	--sysroot) sysroot=1; shift ;;
 	--libcxx) libcxx=1; shift ;;
 	--runtime) runtime=1; shift ;;
+	--archive) archive=1; shift ;;
 	-h|--help) usage; exit 0 ;;
 	*) echo "build-script: unknown option '$1'" >&2; usage >&2; exit 2 ;;
 	esac
@@ -58,4 +61,5 @@ if [ -n "$runtime" ]; then
 		"$root/scripts/build-recipe.sh" "$preset" "$r" || exit 1
 	done
 	"$root/scripts/test-runtime.sh" "$preset"
+	[ -z "$archive" ] || "$root/scripts/archive-runtime.sh" "$preset"
 fi

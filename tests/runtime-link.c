@@ -21,6 +21,8 @@
 #include <openssl/crypto.h>
 #include <hb.h>
 #include <hb-icu.h>
+#include <vpx/vpx_codec.h>
+#include <vpx/vp8dx.h>
 #include <glib.h>
 #include <gio/gio.h>
 #include <libsoup/soup.h>
@@ -34,6 +36,7 @@ __attribute__((visibility("default"))) size_t runtime_probe(void)
 	size_t n = 0;
 
 	n += ZSTD_versionNumber();
+	n += (size_t)vpx_codec_version() + (vpx_codec_vp9_dx() != NULL);
 	n += glib_major_version + (g_type_from_name("GObject") != 0) + (g_file_new_for_path("/") != NULL) + soup_get_major_version();
 	{
 		guint major, minor, micro, nano;

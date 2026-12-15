@@ -15,6 +15,15 @@ on:
       - 'targets/**'
       - 'utils/build-script'
       - '.github/workflows/runtime.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'recipes/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'targets/**'
+      - 'utils/build-script'
+      - '.github/workflows/runtime.yml'
   workflow_dispatch:
 
 permissions:
@@ -43,8 +52,55 @@ jobs:
           apt-get install -y -q --no-install-recommends ca-certificates curl zstd xz-utils bzip2 \
             clang lld llvm cmake ninja-build meson pkgconf python3 binutils git nasm make flex bison libglib2.0-dev-bin patchelf
       - uses: actions/checkout@v4
-      - name: Build and test the runtime
-        run: utils/build-script --preset "${{ matrix.preset }}" --runtime
+      - name: Build, test and archive the runtime
+        run: utils/build-script --preset "${{ matrix.preset }}" --runtime --archive
       - name: Logs
         if: failure()
         run: find out/obj -name '*.log' -newer recipes/ORDER -exec sh -c 'echo "== $1"; tail -60 "$1"' sh {} \;
+      - name: Report
+        if: success()
+        run: |
+          {
+            echo "### Runtime: ${{ matrix.preset }}"
+            echo
+            for f in out/archives/runtime-*.tar.zst; do echo "- $(basename "$f"): $(du -h "$f" | cut -f1)"; done
+            echo
+            echo '```'
+            cat out/archives/runtime-*.RUNTIME-INFO
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.preset }}
+          path: |
+            out/archives/runtime-*.tar.zst
+            out/archives/runtime-*.tar.zst.sha256
+            out/archives/runtime-*.RUNTIME-INFO
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish to the runtime release
+    needs: runtime
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publish
+        run: |
+          tag=runtime
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          else
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+              --title "Runtime" --notes "WebKit's dependency libraries for each preset (opt/webkit-runtime and libc++), against the published sysroots, built from main."
+          fi
+          gh release upload "$tag" --clobber assets/*
