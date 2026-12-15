@@ -40,7 +40,7 @@ done
 # The private shared libraries.
 glibc=$(sed -n 's/^GLIBC=\([0-9.]*\).*/\1/p' "$SYSROOT_DIR/SYSROOT-INFO")
 for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so "$lib"/gstreamer-1.0/*.so \
-	"$SYSROOT_DIR$RUNTIME_PREFIX"/libexec/gstreamer-1.0/*; do
+	"$SYSROOT_DIR$RUNTIME_PREFIX"/libexec/gstreamer-1.0/* "$SYSROOT_DIR$RUNTIME_PREFIX"/bin/gst-*; do
 	[ -f "$so" ] && [ ! -L "$so" ] || continue
 	b=${so#"$SYSROOT_DIR$RUNTIME_PREFIX"/}
 	machine=$("$readelf" -h "$so" | sed -n 's/^ *Machine: *//p')
