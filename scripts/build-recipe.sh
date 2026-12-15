@@ -74,11 +74,10 @@ obj=$out/obj/$preset/$NAME
 [ -e "$obj" ] && obj=$obj-$(date -u +%Y%m%d%H%M%S)
 mkdir -p "$obj"
 log=$obj/build.log
-# The .pc files there before this recipe, to find the ones it installs
-# (by content: cmake's install keeps the source's timestamps).
-pcs() { find "$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig" "$SYSROOT_DIR$RUNTIME_PREFIX/share/pkgconfig" \
-	-name '*.pc' -exec cksum {} + 2>/dev/null | sort; }
-pcs >"$obj/.pc-before"
+# To find the .pc files this recipe installs: meson, autotools and scripts
+# install them fresh (newer than this), and cmake, which keeps the source's
+# timestamps, lists them in its install_manifest.txt.
+touch "$obj/.started"
 say "$NAME $VERSION: building for $preset ($BUILD${SHARED:+, shared})"
 
 # Shared libraries: their own link flags. The single quotes keep $ORIGIN for
@@ -157,7 +156,12 @@ merge() {	# merge <pc> <field>: <field>.private joins <field> (added if missing)
 	say "$NAME: $(basename "$1"): $2.private merged into $2"
 }
 if [ -z "$SHARED" ]; then
-	pcs | comm -13 "$obj/.pc-before" - | awk '{ print $3 }' | while read -r pc; do
+	{
+		find "$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig" "$SYSROOT_DIR$RUNTIME_PREFIX/share/pkgconfig" \
+			-name '*.pc' -newer "$obj/.started" 2>/dev/null
+		[ -f "$obj/install_manifest.txt" ] && grep '\.pc$' "$obj/install_manifest.txt"
+	} | sort -u | while read -r pc; do
+		[ -f "$pc" ] || continue
 		merge "$pc" Libs
 		merge "$pc" Requires
 	done
