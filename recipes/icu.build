@@ -15,16 +15,26 @@ if [ ! -x "$host/bin/icupkg" ]; then
 		make -j"$(nproc)")
 fi
 cd "$obj"
+# --build as well as --host: this is always a cross build (against the
+# sysroot), and ICU only builds its data when configure knows that. Given
+# --host alone, configure runs a test program and, when the build machine
+# can run it (amd64 on amd64), decides it isn't, and with --disable-tools
+# installs the empty stub data library instead. (config.guess isn't executable
+# in ICU's tarball.)
 CC="clang --target=$TRIPLE --sysroot=$SYSROOT_DIR" \
 CXX="clang++ --target=$TRIPLE --sysroot=$SYSROOT_DIR" \
 AR=llvm-ar RANLIB=llvm-ranlib \
 CFLAGS="-O2 -fPIC -fvisibility=hidden" \
 CXXFLAGS="-O2 -fPIC -fvisibility=hidden -nostdinc++ -isystem $LIBCXX/include/c++/v1 -stdlib=libc++" \
 LDFLAGS="-fuse-ld=lld -L$LIBCXX/lib" \
-"$src/source/configure" --host="$TRIPLE" --with-cross-build="$host" \
+"$src/source/configure" --build="$(sh "$src/source/config.guess")" --host="$TRIPLE" \
+	--with-cross-build="$host" \
 	--prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" \
 	--enable-static --disable-shared --with-data-packaging=static \
 	--disable-tests --disable-samples --disable-extras --disable-tools \
 	--disable-icuio --disable-layoutex
 make -j"$(nproc)"
 make DESTDIR="$SYSROOT_DIR" install
+# The data library holds ICU's data (about 30 MB); the stub is under 2 KB.
+data=$SYSROOT_DIR$RUNTIME_PREFIX/lib/libicudata.a
+[ "$(wc -c <"$data")" -gt 1000000 ] || { echo "icu.build: $data is the stub, not ICU's data" >&2; exit 1; }
