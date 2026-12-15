@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-extern "C" int hello_count(const char* text)
+extern "C" __attribute__((visibility("default"))) int hello_count(const char* text)
 {
     std::vector<std::string> words;
     std::string word;

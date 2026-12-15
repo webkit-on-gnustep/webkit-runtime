@@ -31,7 +31,11 @@ set -- --target="$TRIPLE" --sysroot="$sysroot" -fuse-ld=lld -std=c++23 -O2 \
 	-nostdinc++ -isystem "$prefix/include/c++/v1" -stdlib=libc++ -L"$prefix/lib" \
 	-Wl,--exclude-libs,ALL
 clang++ "$@" -o "$work/hello" "$root/tests/hello.cpp" -lpthread || die "can't build the program"
-clang++ "$@" -shared -fPIC -DHELLO_LIBRARY -o "$work/libhello.so" "$root/tests/hello.cpp" || die "can't build the library"
+# The library is built like WebKit's: hidden by default. Templates it
+# instantiates (std::vector's, say) are then its own hidden code, so anything
+# std:: it exports could only come from libc++.a itself.
+clang++ "$@" -shared -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -DHELLO_LIBRARY \
+	-o "$work/libhello.so" "$root/tests/hello.cpp" || die "can't build the library"
 
 failed=0
 for f in "$work/hello" "$work/libhello.so"; do
@@ -49,6 +53,8 @@ for f in "$work/hello" "$work/libhello.so"; do
 	echo "test-libcxx: $n: needs glibc $newest, $(du -h "$f" | cut -f1)"
 done
 exported=$("$nm" -D --defined-only "$work/libhello.so" | grep -c ' _ZN\?St\| _ZNKSt\| _ZTISt\| __cxa_' || true)
+"$nm" -D --defined-only "$work/libhello.so" | grep -q ' hello_count$' ||
+	{ echo "test-libcxx: FAIL: libhello.so doesn't export hello_count"; failed=1; }
 if [ "$exported" = 0 ]; then
 	echo "test-libcxx: libhello.so exports no std:: or C++ ABI symbols"
 else
