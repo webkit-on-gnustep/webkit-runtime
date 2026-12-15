@@ -35,7 +35,10 @@ dir=$out/toolchains/$preset
 mkdir -p "$dir"
 
 cflags="-fPIC -fvisibility=hidden"
-cxxflags="$cflags -nostdinc++ -isystem $libcxx/include/c++/v1 -stdlib=libc++"
+# -stdlib=libc++ only matters when linking. Meson's compile checks treat an
+# unused argument as an error, so its cross file passes it to the link only.
+cxxincs="$cflags -nostdinc++ -isystem $libcxx/include/c++/v1"
+cxxflags="$cxxincs -stdlib=libc++"
 ldflags="-fuse-ld=lld -L$libcxx/lib"
 pcdirs="$sysroot$prefix/lib/pkgconfig:$sysroot$prefix/share/pkgconfig:$sysroot/usr/lib/$TRIPLE/pkgconfig:$sysroot/usr/share/pkgconfig:$sysroot/usr/lib/pkgconfig"
 
@@ -86,9 +89,9 @@ pkg-config = 'pkg-config'
 
 [built-in options]
 c_args = $(list "$cflags")
-cpp_args = $(list "$cxxflags")
+cpp_args = $(list "$cxxincs")
 c_link_args = $(list "$ldflags")
-cpp_link_args = $(list "$ldflags")
+cpp_link_args = $(list "$ldflags -stdlib=libc++")
 
 [properties]
 sys_root = '$sysroot'
