@@ -10,6 +10,8 @@
 # Hermetic: the archives' symbols are hidden and not exported from whatever
 # links them, so a library built with them exports no std:: symbols and needs
 # no GLIBCXX version. libc++abi uses the unwinder in the sysroot's libgcc_s.
+# The sysroot has no libstdc++ to link against, so CMake's check that the C++
+# compiler links a program is skipped: this build is that C++ library.
 #
 # Needs: clang, lld, cmake, ninja, python3, curl, xz, sha256sum.
 
@@ -59,6 +61,7 @@ cmake -S "$src/runtimes" -B "$obj" -G Ninja \
 	-DCMAKE_C_COMPILER_TARGET="$TRIPLE" -DCMAKE_CXX_COMPILER_TARGET="$TRIPLE" \
 	-DCMAKE_ASM_COMPILER_TARGET="$TRIPLE" \
 	-DCMAKE_SYSROOT="$sysroot" \
+	-DCMAKE_CXX_COMPILER_WORKS=ON \
 	-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld \
 	-DCMAKE_POSITION_INDEPENDENT_CODE=ON \
 	-DCMAKE_INSTALL_PREFIX="$prefix" \
