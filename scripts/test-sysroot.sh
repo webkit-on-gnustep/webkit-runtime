@@ -28,7 +28,11 @@ release=$(sed -n 's/^RELEASE=//p' "$sysroot/SYSROOT-INFO")
 
 mkdir -p "${OUTROOT:-$root/out}/tests"
 bin=${OUTROOT:-$root/out}/tests/hello-$preset
-clang --target="$TRIPLE" --sysroot="$sysroot" -fuse-ld=lld -O2 \
+# FreeBSD's packages live under /usr/local, which its compiler doesn't
+# search by itself (ports pass these, as pkg-config does).
+set --
+[ -n "$release" ] && set -- -isystem "$sysroot/usr/local/include" -L"$sysroot/usr/local/lib"
+clang --target="$TRIPLE" --sysroot="$sysroot" -fuse-ld=lld -O2 "$@" \
 	-o "$bin" "$root/tests/hello.c" -lEGL -lfontconfig -lxkbcommon -ldl -lpthread ||
 	die "clang can't build against $sysroot"
 
