@@ -1,5 +1,5 @@
-# Builds LLVM's libc++ and libc++abi, static and hermetic, for linux-amd64 and
-# linux-arm64 against the published Devuan 4 sysroots, and proves them: a
+# Builds LLVM's libc++ and libc++abi, static and hermetic, for every preset
+# (Linux and FreeBSD) against the published sysroots, and proves them: a
 # C++23 program and shared library built with them need no libstdc++, no
 # GLIBCXX version and no glibc newer than 2.31, and the library exports no
 # std:: symbols. All the work is in utils/build-script --libcxx.
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [linux-amd64, linux-arm64]
+        preset: [linux-amd64, linux-arm64, freebsd15-amd64, freebsd15-arm64]
     steps:
       - name: Tools
         run: |

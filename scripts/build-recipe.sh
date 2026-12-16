@@ -25,7 +25,7 @@ preset=${1:?usage: build-recipe.sh <preset> <name>}
 name=${2:?usage: build-recipe.sh <preset> <name>}
 recipe=$root/recipes/$name.env
 [ -f "$recipe" ] || die "no recipes/$name.env"
-NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED= RPATH=
+NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED= RPATH= WRAPS= FREEBSD_OPTIONS=
 # shellcheck disable=SC1090
 . "$recipe"
 : "${NAME:?} ${VERSION:?} ${URL:?} ${SHA256:?} ${BUILD:?}"
@@ -70,6 +70,25 @@ if [ ! -d "$src" ]; then
 	rmdir "$tmp"
 fi
 
+# Options only for FreeBSD builds (FREEBSD_OPTIONS), after the others.
+[ "${OS:-linux}" != freebsd ] || OPTIONS="$OPTIONS $FREEBSD_OPTIONS"
+
+# Meson subprojects the recipe may need (WRAPS="file|url|sha256 ..."): put
+# in the source's subprojects/packagecache, checked, so meson uses them
+# without downloading anything itself (wrap_mode=nodownload).
+for w in $WRAPS; do
+	f=${w%%|*} rest=${w#*|}
+	u=${rest%|*} h=${rest##*|}
+	dl=$out/downloads/$f
+	if [ ! -f "$dl" ]; then
+		say "$NAME: downloading $f"
+		curl -fsSL -o "$dl" "$u" || die "download failed: $u"
+	fi
+	[ "$(sha256sum "$dl" | cut -d' ' -f1)" = "$h" ] || die "$f doesn't match recipes/$name.env"
+	mkdir -p "$src/subprojects/packagecache"
+	cp "$dl" "$src/subprojects/packagecache/$f"
+done
+
 obj=$out/obj/$preset/$NAME
 [ -e "$obj" ] && obj=$obj-$(date -u +%Y%m%d%H%M%S)
 mkdir -p "$obj"
@@ -79,6 +98,13 @@ log=$obj/build.log
 # timestamps, lists them in its install_manifest.txt.
 touch "$obj/.started"
 say "$NAME $VERSION: building for $preset ($BUILD${SHARED:+, shared})"
+
+# Building for FreeBSD is always a cross build (the build host is Linux), so
+# autoconf must not try to run what it compiles: under the Linux ABI, a
+# FreeBSD program started from a Linux program can hang or restart the
+# machine (nextbsd/nextbsd#970), and on a CI host it can't run at all.
+build=
+[ "${OS:-linux}" != freebsd ] || build=--build=$(clang -dumpmachine)
 
 # Shared libraries: their own link flags. The single quotes keep $ORIGIN for
 # the dynamic linker; meson and cmake escape it for ninja and the shell.
@@ -127,13 +153,13 @@ autotools)
 		AR=llvm-ar RANLIB=llvm-ranlib \
 		CFLAGS="-O2 -fPIC -fvisibility=hidden" CPPFLAGS="${CPPFLAGS:-}" \
 		LDFLAGS="-fuse-ld=lld" \
-		"$src/${SUBDIR:-.}/configure" --host="$TRIPLE" --prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" $OPTIONS &&
+		"$src/${SUBDIR:-.}/configure" --host="$TRIPLE" $build --prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" $OPTIONS &&
 		make -j"$(nproc 2>/dev/null || echo 4)" &&
 		make DESTDIR="$SYSROOT_DIR" install
 	} >"$log" 2>&1 ;;
 script)
 	{
-		src=$src obj=$obj OUT=$out VERSION=$VERSION ARCH=$ARCH TRIPLE=$TRIPLE \
+		src=$src obj=$obj OUT=$out VERSION=$VERSION OS=${OS:-linux} ARCH=$ARCH TRIPLE=$TRIPLE \
 		SYSROOT_DIR=$SYSROOT_DIR RUNTIME_PREFIX=$RUNTIME_PREFIX LIBCXX=$out/runtime/$preset \
 		"$root/recipes/${SCRIPT:?}"
 	} >"$log" 2>&1 ;;

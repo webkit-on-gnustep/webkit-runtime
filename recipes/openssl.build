@@ -4,12 +4,15 @@
 #
 # Builds OpenSSL for the preset with its own Configure (run by
 # scripts/build-recipe.sh, which sets src, obj, ARCH, TRIPLE, SYSROOT_DIR,
-# RUNTIME_PREFIX). Static libraries and headers only.
+# RUNTIME_PREFIX, OS). Static libraries and headers only.
 set -eu
-case $ARCH in
-amd64) target=linux-x86_64 ;;
-arm64) target=linux-aarch64 ;;
-*) echo "openssl: no Configure target for $ARCH" >&2; exit 1 ;;
+# FreeBSD keeps its certificates in /etc/ssl too (cert.pem, certs/).
+case $OS-$ARCH in
+linux-amd64) target=linux-x86_64 ;;
+linux-arm64) target=linux-aarch64 ;;
+freebsd-amd64) target=BSD-x86_64 ;;
+freebsd-arm64) target=BSD-aarch64 ;;
+*) echo "openssl: no Configure target for $OS-$ARCH" >&2; exit 1 ;;
 esac
 cd "$obj"
 CC=clang AR=llvm-ar RANLIB=llvm-ranlib \

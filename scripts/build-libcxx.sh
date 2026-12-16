@@ -53,6 +53,11 @@ if [ ! -d "$src/runtimes" ]; then
 	mv "$out/src/llvm-project-$LLVM_VERSION.src" "$src"
 fi
 
+# FreeBSD has no IANA tzdata path libc++'s experimental tzdb knows, and
+# WebKit doesn't use std::chrono time zones.
+extra=
+[ "${OS:-linux}" != freebsd ] || extra=-DLIBCXX_ENABLE_TIME_ZONE_DATABASE=OFF
+
 say "configuring for $TRIPLE against $sysroot"
 mkdir -p "$obj"
 cmake -S "$src/runtimes" -B "$obj" -G Ninja \
@@ -72,7 +77,7 @@ cmake -S "$src/runtimes" -B "$obj" -G Ninja \
 	-DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON \
 	-DLIBCXXABI_USE_LLVM_UNWINDER=OFF \
 	-DLIBCXX_INCLUDE_TESTS=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF -DLIBCXXABI_INCLUDE_TESTS=OFF \
-	-DLIBCXX_HARDENING_MODE=fast \
+	-DLIBCXX_HARDENING_MODE=fast $extra \
 	>"$obj/configure.log" 2>&1 || { tail -30 "$obj/configure.log" >&2; die "cmake failed"; }
 say "building"
 ninja -C "$obj" cxx cxxabi >"$obj/build.log" 2>&1 || { tail -30 "$obj/build.log" >&2; die "build failed"; }

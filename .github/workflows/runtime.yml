@@ -1,5 +1,6 @@
-# Builds the runtime's libraries (recipes/ORDER) for linux-amd64 and
-# linux-arm64 against the published Devuan 4 sysroots, with clang, lld and
+# Builds the runtime's libraries (recipes/ORDER) for linux-amd64, linux-arm64,
+# freebsd15-amd64 and freebsd15-arm64 against the published sysroots (Devuan 4,
+# FreeBSD 15.1), cross-built on Linux with clang, lld and
 # the runtime's own libc++, into the sysroot at /opt/webkit-runtime, and
 # tests them: built for the right machine, and linked into a shared library
 # with --exclude-libs,ALL (as the engine links them) nothing of theirs is
@@ -43,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [linux-amd64, linux-arm64]
+        preset: [linux-amd64, linux-arm64, freebsd15-amd64, freebsd15-arm64]
     steps:
       - name: Tools
         run: |

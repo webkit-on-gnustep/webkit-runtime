@@ -30,7 +30,7 @@ cp -a "$out/runtime/$preset" "$stage/libcxx"
 	echo "PRESET=$preset"
 	echo "ARCH=$ARCH"
 	echo "SYSROOT=$SYSROOT-$ARCH"
-	sed -n 's/^\(SUITE\|MADE\|GLIBC\)=/SYSROOT_\1=/p' "$sysroot/SYSROOT-INFO"
+	sed -n 's/^\(SUITE\|MADE\|GLIBC\|RELEASE\|OSRELDATE\)=/SYSROOT_\1=/p' "$sysroot/SYSROOT-INFO"
 	# In a CI container git, running as root, refuses a checkout it doesn't own
 	# unless told it's safe; GITHUB_SHA is the same commit if that fails.
 	echo "COMMIT=$(git -c safe.directory="$root" -C "$root" rev-parse HEAD 2>/dev/null || echo "${GITHUB_SHA:-unknown}")"
