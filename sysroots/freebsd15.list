@@ -1,0 +1,18 @@
+# FreeBSD packages unpacked into the FreeBSD 15.1 sysroot, from pkg's
+# release_1 set; what they depend on comes too. One per line; "#" starts a
+# comment. Only headers and libraries to link against: nothing from the
+# sysroot is shipped. The C library, libc++ and the rest of the base system
+# come from base.txz.
+
+# What the engine takes from the OS at run time (see the design's split):
+# the GPU stack, keyboard maps, fonts and a few long-stable libraries. Sound
+# is OSS, in the base system.
+mesa-libs             # EGL and OpenGL ES (with libglvnd)
+libglvnd              # the EGL/GLES dispatch libraries
+libdrm                # GPU buffer formats
+libepoxy              # GL function dispatch (WPE)
+libxkbcommon          # keyboard keysyms (WPEPlatform)
+fontconfig            # finding fonts (with the OS's configuration)
+freetype2             # font rasterising
+expat                 # Fontconfig's and Mesa's XML parser
+png                   # PNG images

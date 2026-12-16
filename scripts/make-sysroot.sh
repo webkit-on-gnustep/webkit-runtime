@@ -36,6 +36,7 @@ tdir=$root/targets/$preset
 : "${ARCH:?} ${SYSROOT:?}"
 # shellcheck disable=SC1090
 . "$root/sysroots/$SYSROOT.env"
+[ "${KIND:-}" = freebsd ] && exec "$root/scripts/make-sysroot-freebsd.sh" "$preset"
 list=$root/sysroots/$SYSROOT.list
 [ -f "$list" ] || die "no sysroots/$SYSROOT.list"
 for t in apt-get dpkg-deb curl sha256sum tar zstd realpath xargs; do
