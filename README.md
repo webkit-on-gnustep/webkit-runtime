@@ -12,8 +12,11 @@ NextBSD, instead of one SDK per distribution.
   Devuan 6 host against a **Devuan 4 (chimaera) sysroot** (glibc 2.31, no
   systemd), so the result runs on every newer glibc. LLVM's libc++ is linked
   statically and hidden.
-- **FreeBSD/NextBSD** (`freebsd15-amd64`, `freebsd15-arm64`): built on stock
-  FreeBSD 15.1, the oldest supported 15.x release.
+- **FreeBSD/NextBSD** (`freebsd15-amd64`, `freebsd15-arm64`): cross-built on
+  Linux with the same clang against a **FreeBSD 15.1 sysroot** (the oldest
+  supported 15.x release); the OS libraries that come from packages (Mesa,
+  Fontconfig, ...) are under `/usr/local`. Sound is OSS, not ALSA, and GLib
+  links in its own small libintl (FreeBSD's libc has no gettext).
 - **What it holds**, split three ways in the engine:
   - static and hidden inside libWPEWebKit: ICU, HarfBuzz, libxml2, libxslt,
     SQLite, OpenSSL, libwebp, libjpeg-turbo, brotli, zstd, libevent, Opus,
@@ -21,7 +24,7 @@ NextBSD, instead of one SDK per distribution.
   - private shared libraries next to the engine: GLib, GIO, glib-networking,
     libsoup, GStreamer and its plugins, FFmpeg;
   - not here, from the OS: libc, Mesa/EGL/GLES, libdrm, X11, xkbcommon,
-    Fontconfig, FreeType, expat, zlib, libpng, ALSA.
+    Fontconfig, FreeType, expat, zlib, libpng, and ALSA on Linux.
 - **Built with** GStreamer's cerbero for the GStreamer half, plus plain
   recipes for the rest.
 

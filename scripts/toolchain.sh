@@ -40,11 +40,30 @@ cflags="-fPIC -fvisibility=hidden"
 cxxincs="$cflags -nostdinc++ -isystem $libcxx/include/c++/v1"
 cxxflags="$cxxincs -stdlib=libc++"
 ldflags="-fuse-ld=lld -L$libcxx/lib"
-pcdirs="$sysroot$prefix/lib/pkgconfig:$sysroot$prefix/share/pkgconfig:$sysroot/usr/lib/$TRIPLE/pkgconfig:$sysroot/usr/share/pkgconfig:$sysroot/usr/lib/pkgconfig"
+pcdirs="$sysroot$prefix/lib/pkgconfig:$sysroot$prefix/share/pkgconfig"
+case ${OS:-linux} in
+linux)
+	system=Linux mesonsys=linux
+	pcdirs="$pcdirs:$sysroot/usr/lib/$TRIPLE/pkgconfig:$sysroot/usr/share/pkgconfig:$sysroot/usr/lib/pkgconfig"
+	;;
+freebsd)
+	# FreeBSD keeps .pc files in libdata, and the OS libraries that come
+	# from packages (Mesa, Fontconfig, ...) under /usr/local. It is searched
+	# after everything else, as /usr is on Linux: not every .pc file names
+	# it (GStreamer's GL plugin includes GLES3/gl3.h without one), and lld
+	# needs it for those libraries' own dependencies.
+	system=FreeBSD mesonsys=freebsd
+	pcdirs="$pcdirs:$sysroot/usr/libdata/pkgconfig:$sysroot/usr/local/libdata/pkgconfig"
+	late="-idirafter $sysroot/usr/local/include"
+	cflags="$cflags $late" cxxincs="$cxxincs $late" cxxflags="$cxxflags $late"
+	ldflags="$ldflags -L$sysroot/usr/local/lib -Wl,-rpath-link,$sysroot/usr/local/lib"
+	;;
+*) die "unknown OS $OS" ;;
+esac
 
 cat >"$dir/cmake.toolchain" <<EOF
 # Written by scripts/toolchain.sh for $preset.
-set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_NAME $system)
 set(CMAKE_SYSTEM_PROCESSOR $cpu)
 set(CMAKE_SYSROOT "$sysroot")
 set(CMAKE_C_COMPILER clang)
@@ -98,7 +117,7 @@ sys_root = '$sysroot'
 pkg_config_libdir = '$pcdirs'
 
 [host_machine]
-system = 'linux'
+system = '$mesonsys'
 cpu_family = '$cpu'
 cpu = '$cpu'
 endian = 'little'

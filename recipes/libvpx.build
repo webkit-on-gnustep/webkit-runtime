@@ -12,6 +12,11 @@ amd64) target=x86_64-linux-gcc ;;
 arm64) target=arm64-linux-gcc ;;
 *) echo "libvpx: no target for $ARCH" >&2; exit 1 ;;
 esac
+# libvpx has no FreeBSD targets; its linux-gcc ones only pick flags, and
+# clang gets the real triple. On arm64 it detects CPU features through
+# Linux's getauxval only, so on FreeBSD it uses the NEON baseline instead.
+extra=
+[ "$OS-$ARCH" != freebsd-arm64 ] || extra=--disable-runtime-cpu-detect
 cc="clang --target=$TRIPLE --sysroot=$SYSROOT_DIR"
 cd "$obj"
 cxx="clang++ --target=$TRIPLE --sysroot=$SYSROOT_DIR -stdlib=libc++ -nostdinc++ -isystem $LIBCXX/include/c++/v1"
@@ -20,6 +25,6 @@ CFLAGS="-fPIC -fvisibility=hidden" CXXFLAGS="-fPIC -fvisibility=hidden" LDFLAGS=
 "$src/configure" --target="$target" --prefix="$RUNTIME_PREFIX" --libdir="$RUNTIME_PREFIX/lib" \
 	--enable-static --disable-shared --enable-pic --enable-vp8 --enable-vp9 \
 	--disable-examples --disable-tools --disable-docs --disable-unit-tests \
-	--disable-install-bins --disable-install-srcs
+	--disable-install-bins --disable-install-srcs $extra
 make -j"$(nproc)"
 make DESTDIR="$SYSROOT_DIR" install

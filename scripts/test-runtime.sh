@@ -38,7 +38,16 @@ for a in "$lib"/*.a; do
 done
 
 # The private shared libraries.
-glibc=$(sed -n 's/^GLIBC=\([0-9.]*\).*/\1/p' "$SYSROOT_DIR/SYSROOT-INFO")
+# Linux: no newer glibc than the sysroot's. FreeBSD keeps old symbol
+# versions in libc, so there the libraries from packages under /usr/local
+# are the other place a NEEDED library may come from.
+glibc= osdirs="$SYSROOT_DIR/lib/$TRIPLE $SYSROOT_DIR/usr/lib/$TRIPLE $SYSROOT_DIR/lib $SYSROOT_DIR/usr/lib" oslink=
+case ${OS:-linux} in
+linux) glibc=$(sed -n 's/^GLIBC=\([0-9.]*\).*/\1/p' "$SYSROOT_DIR/SYSROOT-INFO") ;;
+freebsd)
+	osdirs="$SYSROOT_DIR/lib $SYSROOT_DIR/usr/lib $SYSROOT_DIR/usr/local/lib"
+	oslink="-L$SYSROOT_DIR/usr/local/lib -Wl,-rpath-link,$SYSROOT_DIR/usr/local/lib" ;;
+esac
 for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so "$lib"/gstreamer-1.0/*.so \
 	"$SYSROOT_DIR$RUNTIME_PREFIX"/libexec/gstreamer-1.0/* "$SYSROOT_DIR$RUNTIME_PREFIX"/bin/gst-*; do
 	[ -f "$so" ] && [ ! -L "$so" ] || continue
@@ -55,11 +64,16 @@ for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so "$lib"/gstreamer-1.0/*.so \
 	done
 	for n in $("$readelf" -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
 		found=
-		for d in "$lib" "$SYSROOT_DIR/lib/$TRIPLE" "$SYSROOT_DIR/usr/lib/$TRIPLE" "$SYSROOT_DIR/lib" "$SYSROOT_DIR/usr/lib"; do
+		for d in "$lib" $osdirs; do
 			[ -e "$d/$n" ] && { found=1; break; }
 		done
 		[ -n "$found" ] || { echo "test-runtime: FAIL: $b needs $n, which isn't in the runtime or the OS"; failed=1; }
 	done
+	if [ -z "$glibc" ]; then
+		newest=$("$readelf" -VW "$so" | grep -o 'FBSD_[0-9][0-9.]*' | sort -u | tail -1)
+		echo "test-runtime: $b: $machine, RUNPATH \$ORIGIN, ${newest:-no FBSD_ versions}"
+		continue
+	fi
 	newest=$("$readelf" -VW "$so" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -t. -k1,1n -k2,2n -u | tail -1)
 	if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$glibc" | sort -t. -k1,1n -k2,2n | tail -1)" != "$glibc" ]; then
 		echo "test-runtime: FAIL: $b needs glibc $newest, newer than $glibc"; failed=1
@@ -78,7 +92,7 @@ clang --target="$TRIPLE" --sysroot="$SYSROOT_DIR" -fuse-ld=lld -shared -fPIC -O2
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/harfbuzz" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libxml2" \
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/glib-2.0" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libsoup-3.0" \
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/gstreamer-1.0" -I"$lib/gstreamer-1.0/include" -I"$lib/glib-2.0/include" -o "$so" "$root/tests/runtime-link.c" \
-	-L"$lib" -Wl,--exclude-libs,ALL $links "$out/runtime/$preset/lib/libc++.a" -lm -lpthread -ldl ||
+	-L"$lib" $oslink -Wl,--exclude-libs,ALL $links "$out/runtime/$preset/lib/libc++.a" -lm -lpthread -ldl ||
 	die "can't link the runtime's libraries into a shared library"
 exported=$("$nm" -D --defined-only "$so" | awk '{ print $3 }' | grep -v -x -e runtime_probe -e _init -e _fini || true)
 if [ -z "$exported" ]; then
