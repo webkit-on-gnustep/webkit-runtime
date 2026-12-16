@@ -1,6 +1,8 @@
-# Makes the Devuan 4 (chimaera) sysroots for linux-amd64 and linux-arm64 and
-# proves each one: clang builds a test program against it that links the OS
-# libraries the engine uses and needs no glibc newer than 2.31. Pushes to main
+# Makes the sysroots and proves each one: clang builds a test program against
+# it that links the OS libraries the engine uses. Devuan 4 (chimaera) for
+# linux-amd64 and linux-arm64 (no glibc newer than 2.31); stock FreeBSD 15.1
+# for freebsd15-amd64 and freebsd15-arm64 (a FreeBSD binary, kept as an
+# artifact to run on FreeBSD or NextBSD). Pushes to main
 # publish them to the "sysroots" release, where the runtime and engine builds
 # fetch them. All the work is in utils/build-script --sysroot.
 name: Sysroots
@@ -11,6 +13,7 @@ on:
       - 'sysroots/**'
       - 'targets/**'
       - 'scripts/make-sysroot.sh'
+      - 'scripts/make-sysroot-freebsd.sh'
       - 'scripts/test-sysroot.sh'
       - 'tests/hello.c'
       - 'utils/build-script'
@@ -21,6 +24,7 @@ on:
       - 'sysroots/**'
       - 'targets/**'
       - 'scripts/make-sysroot.sh'
+      - 'scripts/make-sysroot-freebsd.sh'
       - 'scripts/test-sysroot.sh'
       - 'tests/hello.c'
       - 'utils/build-script'
@@ -44,13 +48,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [linux-amd64, linux-arm64]
+        preset: [linux-amd64, linux-arm64, freebsd15-amd64, freebsd15-arm64]
     steps:
       - name: Tools
         run: |
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -q
-          apt-get install -y -q --no-install-recommends ca-certificates curl zstd clang lld binutils git gpgv
+          apt-get install -y -q --no-install-recommends ca-certificates curl zstd xz-utils jq openssl clang lld binutils git gpgv
       - uses: actions/checkout@v4
       - name: Make and test the sysroot
         run: utils/build-script --preset "${{ matrix.preset }}" --sysroot
@@ -63,7 +67,7 @@ jobs:
             for f in out/archives/sysroot-*.tar.zst; do
               [ -f "$f" ] && echo "- $(basename "$f"): $(du -h "$f" | cut -f1), $(wc -l < "${f%.tar.zst}.PACKAGES") packages"
             done
-            cat out/sysroots/*/SYSROOT-INFO 2>/dev/null | sed -n 's/^GLIBC=/- glibc: /p'
+            cat out/sysroots/*/SYSROOT-INFO 2>/dev/null | sed -n -e 's/^GLIBC=/- glibc: /p' -e 's/^RELEASE=/- FreeBSD: /p'
           } >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -75,6 +79,11 @@ jobs:
             out/archives/sysroot-*.PACKAGES
           if-no-files-found: error
           compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hello-${{ matrix.preset }}
+          path: out/tests/hello-*
+          if-no-files-found: error
 
   publish:
     name: Publish to the sysroots release
@@ -89,6 +98,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: sysroot-*
           path: assets
           merge-multiple: true
       - name: Publish
@@ -98,6 +108,6 @@ jobs:
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true > /dev/null
           else
             gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
-              --title "Sysroots" --notes "Devuan 4 (chimaera) sysroots, glibc 2.31, built from main."
+              --title "Sysroots" --notes "Devuan 4 (chimaera) sysroots (glibc 2.31) and FreeBSD 15.1 sysroots, built from main."
           fi
           gh release upload "$tag" --clobber assets/*
