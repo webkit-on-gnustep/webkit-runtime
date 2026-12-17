@@ -15,6 +15,10 @@
 # libraries they link stay hidden inside them (--exclude-libs,ALL). A recipe
 # already installed at the same version (and recipe contents) is skipped.
 #
+# A recipe whose code is in this repository names its folder in SOURCE
+# instead of URL and SHA256. ONLY_OS limits a recipe to one OS (freebsd or
+# linux); other builds skip it.
+#
 # PATCHES (and FREEBSD_PATCHES, for FreeBSD builds only) name patch files in
 # patches/<NAME>/, applied in that order with git apply when the source is
 # unpacked. Each says where it came from in an Origin: line.
@@ -29,14 +33,19 @@ preset=${1:?usage: build-recipe.sh <preset> <name>}
 name=${2:?usage: build-recipe.sh <preset> <name>}
 recipe=$root/recipes/$name.env
 [ -f "$recipe" ] || die "no recipes/$name.env"
-NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED= RPATH= WRAPS= FREEBSD_OPTIONS= PATCHES= FREEBSD_PATCHES=
+NAME= VERSION= URL= SHA256= SOURCE= ONLY_OS= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED= RPATH= WRAPS= FREEBSD_OPTIONS= PATCHES= FREEBSD_PATCHES=
 # shellcheck disable=SC1090
 . "$recipe"
-: "${NAME:?} ${VERSION:?} ${URL:?} ${SHA256:?} ${BUILD:?}"
+: "${NAME:?} ${VERSION:?} ${BUILD:?}"
+[ -n "$SOURCE" ] || : "${URL:?} ${SHA256:?}"
 out=${OUTROOT:-$root/out}
 # shellcheck disable=SC1090
 . "$root/targets/$preset/target.env"
 : "${TRIPLE:?} ${ARCH:?}"
+if [ -n "$ONLY_OS" ] && [ "$ONLY_OS" != "${OS:-linux}" ]; then
+	say "$NAME: only for $ONLY_OS, not ${OS:-linux}"
+	exit 0
+fi
 
 "$root/scripts/toolchain.sh" "$preset"
 tc=$out/toolchains/$preset
@@ -54,42 +63,49 @@ for p in $PATCHES; do
 done
 
 stamp=$SYSROOT_DIR$RUNTIME_PREFIX/.recipes/$NAME
+sources=
+[ -z "$SOURCE" ] || sources=$(find "$root/$SOURCE" -type f | LC_ALL=C sort)
 # shellcheck disable=SC2086
-want=$(cat "$recipe" ${SCRIPT:+"$root/recipes/$SCRIPT"} "$0" $patches | cksum)	# the recipe, its script, its patches, and how recipes are built
+want=$(cat "$recipe" ${SCRIPT:+"$root/recipes/$SCRIPT"} "$0" $patches $sources | cksum)	# the recipe, its script, its patches or own source, and how recipes are built
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
 	say "$NAME $VERSION: already built"
 	exit 0
 fi
 
-# The source, once, checked against its SHA-256.
+# The source, once, checked against its SHA-256 (or this repository's own).
 mkdir -p "$out/downloads" "$out/src"
-tarball=$out/downloads/$NAME-$VERSION-$(basename "$URL")
-if [ ! -f "$tarball" ]; then
-	say "$NAME $VERSION: downloading"
-	curl -fsSL -o "$tarball" "$URL" || die "download failed: $URL"
-fi
-[ "$(sha256sum "$tarball" | cut -d' ' -f1)" = "$SHA256" ] || die "$(basename "$tarball") doesn't match recipes/$name.env"
-src=$out/src/$NAME-$VERSION
-# A patched source is unpacked on its own, named after its patches.
-# shellcheck disable=SC2086
-[ -z "$patches" ] || src=$src-p$(cat $patches | cksum | cut -d' ' -f1)
-if [ ! -d "$src" ]; then
-	tmp=$out/src/.unpack-$NAME-$$
-	mkdir -p "$tmp"
-	case $tarball in
-	*.tar.xz) xz -dc "$tarball" | tar -C "$tmp" -xf - ;;
-	*.tar.gz|*.tgz) gzip -dc "$tarball" | tar -C "$tmp" -xf - ;;
-	*.tar.bz2) bzip2 -dc "$tarball" | tar -C "$tmp" -xf - ;;
-	*) die "don't know how to unpack $(basename "$tarball")" ;;
-	esac
-	top=$(ls -A "$tmp")
-	[ "$(printf '%s\n' "$top" | grep -c .)" = 1 ] || die "$(basename "$tarball") doesn't have one top folder"
-	for p in $patches; do
-		say "$NAME $VERSION: patch $(basename "$p")"
-		(cd "$tmp/$top" && git apply -p1 "$p") || die "patches/$NAME/$(basename "$p") doesn't apply"
-	done
-	mv "$tmp/$top" "$src"
-	rmdir "$tmp"
+if [ -n "$SOURCE" ]; then
+	[ -d "$root/$SOURCE" ] || die "recipes/$name.env names $SOURCE, which isn't there"
+	src=$root/$SOURCE
+else
+	tarball=$out/downloads/$NAME-$VERSION-$(basename "$URL")
+	if [ ! -f "$tarball" ]; then
+		say "$NAME $VERSION: downloading"
+		curl -fsSL -o "$tarball" "$URL" || die "download failed: $URL"
+	fi
+	[ "$(sha256sum "$tarball" | cut -d' ' -f1)" = "$SHA256" ] || die "$(basename "$tarball") doesn't match recipes/$name.env"
+	src=$out/src/$NAME-$VERSION
+	# A patched source is unpacked on its own, named after its patches.
+	# shellcheck disable=SC2086
+	[ -z "$patches" ] || src=$src-p$(cat $patches | cksum | cut -d' ' -f1)
+	if [ ! -d "$src" ]; then
+		tmp=$out/src/.unpack-$NAME-$$
+		mkdir -p "$tmp"
+		case $tarball in
+		*.tar.xz) xz -dc "$tarball" | tar -C "$tmp" -xf - ;;
+		*.tar.gz|*.tgz) gzip -dc "$tarball" | tar -C "$tmp" -xf - ;;
+		*.tar.bz2) bzip2 -dc "$tarball" | tar -C "$tmp" -xf - ;;
+		*) die "don't know how to unpack $(basename "$tarball")" ;;
+		esac
+		top=$(ls -A "$tmp")
+		[ "$(printf '%s\n' "$top" | grep -c .)" = 1 ] || die "$(basename "$tarball") doesn't have one top folder"
+		for p in $patches; do
+			say "$NAME $VERSION: patch $(basename "$p")"
+			(cd "$tmp/$top" && git apply -p1 "$p") || die "patches/$NAME/$(basename "$p") doesn't apply"
+		done
+		mv "$tmp/$top" "$src"
+		rmdir "$tmp"
+	fi
 fi
 
 # Options only for FreeBSD builds (FREEBSD_OPTIONS), after the others.

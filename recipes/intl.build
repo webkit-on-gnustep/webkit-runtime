@@ -1,0 +1,16 @@
+#!/bin/sh
+# Copyright (C) 2026 Joseph Maloney
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Builds the runtime's own libintl (sources/intl, run by scripts/build-recipe.sh,
+# which sets src, obj, TRIPLE, SYSROOT_DIR, RUNTIME_PREFIX): a static
+# library with hidden symbols and its header, which the libraries after it
+# find ahead of the OS's (scripts/toolchain.sh) and link in privately.
+set -eu
+cd "$obj"
+clang --target="$TRIPLE" --sysroot="$SYSROOT_DIR" -O2 -fPIC -fvisibility=hidden \
+	-Wall -Werror -c "$src/libintl.c" -o libintl.o
+llvm-ar rcs libintl.a libintl.o
+mkdir -p "$SYSROOT_DIR$RUNTIME_PREFIX/lib" "$SYSROOT_DIR$RUNTIME_PREFIX/include"
+cp libintl.a "$SYSROOT_DIR$RUNTIME_PREFIX/lib/libintl.a"
+cp "$src/libintl.h" "$SYSROOT_DIR$RUNTIME_PREFIX/include/libintl.h"

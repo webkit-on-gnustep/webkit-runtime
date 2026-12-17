@@ -31,6 +31,13 @@ NextBSD, instead of one SDK per distribution.
 Like webkit-engine, it builds with `utils/build-script --preset <name>
 [--archive]` (POSIX sh, Apple's build roots) and needs no GNUstep.
 
+Where the C library has no gettext (FreeBSD and NextBSD), the runtime
+carries its own small libintl ([`sources/intl`](sources/intl), `recipes/intl.env`):
+GNU gettext's names, returning messages untranslated (the runtime is built
+without translations), linked into each library with hidden symbols. So the
+engine needs no `libintl.so.8` from the system, and never takes the place of
+one another library in the process uses. Linux's glibc has gettext.
+
 A recipe can carry patches in `patches/<name>/`, named by `PATCHES` or, for
 FreeBSD builds only, `FREEBSD_PATCHES`; each says where it came from in an
 `Origin:` line. A target serves every system it names: the `freebsd15` ones
