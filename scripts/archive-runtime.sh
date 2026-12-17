@@ -37,7 +37,7 @@ cp -a "$out/runtime/$preset" "$stage/libcxx"
 	echo "# recipe version"
 	(. "$root/recipes/libcxx.env"; echo "libcxx $LLVM_VERSION")
 	sed 's/#.*//' "$root/recipes/ORDER" | awk 'NF { print $1 }' |
-		while read -r r; do (VERSION= ONLY_OS=; . "$root/recipes/$r.env"; [ -z "$ONLY_OS" ] || [ "$ONLY_OS" = "${OS:-linux}" ] && echo "$r $VERSION"); done
+		while read -r r; do (VERSION= ONLY_OS=; . "$root/recipes/$r.env"; if [ -z "$ONLY_OS" ] || [ "$ONLY_OS" = "${OS:-linux}" ]; then echo "$r $VERSION"; fi); done
 } >"$stage/RUNTIME-INFO"
 
 name=runtime-$preset
