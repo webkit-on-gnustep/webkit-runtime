@@ -33,11 +33,10 @@ Like webkit-engine, it builds with `utils/build-script --preset <name>
 
 A recipe can carry patches in `patches/<name>/`, named by `PATCHES` or, for
 FreeBSD builds only, `FREEBSD_PATCHES`; each says where it came from in an
-`Origin:` line. The FreeBSD runtime's GStreamer OSS plugin carries NextBSD's
-(`patches/gst-plugins-good/`): devices named as NextBSD's audiod names them,
-the output changed while playing, and live sound kept in step with audiod's
-mixer. It reads audiod's `/var/run/audiod.plist` and does nothing different
-where there is none.
+`Origin:` line. A target serves every system it names: the `freebsd15` ones
+are stock FreeBSD and NextBSD alike, so a patch here must be right for all of
+them. Code for one system's own services (NextBSD's audiod, WindowServer or
+camerad) belongs in that system's GStreamer plugins, not in the runtime.
 
 ## License
 
