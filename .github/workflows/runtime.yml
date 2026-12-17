@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - 'recipes/**'
+      - 'sources/**'
       - 'scripts/**'
       - 'tests/**'
       - 'targets/**'
@@ -20,6 +21,7 @@ on:
     branches: [main]
     paths:
       - 'recipes/**'
+      - 'sources/**'
       - 'scripts/**'
       - 'tests/**'
       - 'targets/**'

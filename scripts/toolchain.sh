@@ -54,9 +54,13 @@ freebsd)
 	# needs it for those libraries' own dependencies.
 	system=FreeBSD mesonsys=freebsd
 	pcdirs="$pcdirs:$sysroot/usr/libdata/pkgconfig:$sysroot/usr/local/libdata/pkgconfig"
+	# The runtime's own headers and libraries come before /usr/local's, so
+	# a library the runtime carries (its libintl, recipes/intl.env) is the
+	# one found, not the OS package's.
 	late="-idirafter $sysroot/usr/local/include"
-	cflags="$cflags $late" cxxincs="$cxxincs $late" cxxflags="$cxxflags $late"
-	ldflags="$ldflags -L$sysroot/usr/local/lib -Wl,-rpath-link,$sysroot/usr/local/lib"
+	own="-I$sysroot$prefix/include"
+	cflags="$cflags $own $late" cxxincs="$cxxincs $own $late" cxxflags="$cxxflags $own $late"
+	ldflags="$ldflags -L$sysroot$prefix/lib -L$sysroot/usr/local/lib -Wl,-rpath-link,$sysroot/usr/local/lib"
 	;;
 *) die "unknown OS $OS" ;;
 esac

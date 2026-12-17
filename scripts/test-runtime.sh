@@ -9,7 +9,8 @@
 # function: none of the libraries' symbols. Every shared (private) library
 # must be for the preset's machine, find the others through RUNPATH $ORIGIN,
 # have each library it needs in its own folder or the sysroot (the OS), and
-# ask for no glibc newer than the sysroot's.
+# ask for no glibc newer than the sysroot's, and need no libintl.so (the runtime
+# carries its own where libc has no gettext).
 
 set -eu
 
@@ -63,6 +64,8 @@ for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so "$lib"/gstreamer-1.0/*.so \
 		case $e in \$ORIGIN|\$ORIGIN/*) ;; *) echo "test-runtime: FAIL: $b has RUNPATH $e, which isn't relative to \$ORIGIN"; failed=1 ;; esac
 	done
 	for n in $("$readelf" -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+		# libintl is the runtime's own (recipes/intl.env), linked in.
+		case $n in libintl.so*) echo "test-runtime: FAIL: $b needs $n; the runtime carries its own libintl"; failed=1; continue ;; esac
 		found=
 		for d in "$lib" $osdirs; do
 			[ -e "$d/$n" ] && { found=1; break; }
