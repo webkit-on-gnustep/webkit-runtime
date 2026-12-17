@@ -44,8 +44,3 @@ FreeBSD builds only, `FREEBSD_PATCHES`; each says where it came from in an
 are stock FreeBSD and NextBSD alike, so a patch here must be right for all of
 them. Code for one system's own services (NextBSD's audiod, WindowServer or
 camerad) belongs in that system's GStreamer plugins, not in the runtime.
-
-## License
-
-BSD-2-Clause for the files written for this repository (see `LICENSE`). The
-libraries it builds keep their own licenses.
