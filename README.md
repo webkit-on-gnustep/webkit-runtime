@@ -31,6 +31,14 @@ NextBSD, instead of one SDK per distribution.
 Like webkit-engine, it builds with `utils/build-script --preset <name>
 [--archive]` (POSIX sh, Apple's build roots) and needs no GNUstep.
 
+A recipe can carry patches in `patches/<name>/`, named by `PATCHES` or, for
+FreeBSD builds only, `FREEBSD_PATCHES`; each says where it came from in an
+`Origin:` line. The FreeBSD runtime's GStreamer OSS plugin carries NextBSD's
+(`patches/gst-plugins-good/`): devices named as NextBSD's audiod names them,
+the output changed while playing, and live sound kept in step with audiod's
+mixer. It reads audiod's `/var/run/audiod.plist` and does nothing different
+where there is none.
+
 ## License
 
 BSD-2-Clause for the files written for this repository (see `LICENSE`). The

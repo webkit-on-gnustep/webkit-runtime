@@ -14,6 +14,10 @@
 # a library installed deeper, such as a GIO module), and the static
 # libraries they link stay hidden inside them (--exclude-libs,ALL). A recipe
 # already installed at the same version (and recipe contents) is skipped.
+#
+# PATCHES (and FREEBSD_PATCHES, for FreeBSD builds only) name patch files in
+# patches/<NAME>/, applied in that order with git apply when the source is
+# unpacked. Each says where it came from in an Origin: line.
 
 set -eu
 
@@ -25,7 +29,7 @@ preset=${1:?usage: build-recipe.sh <preset> <name>}
 name=${2:?usage: build-recipe.sh <preset> <name>}
 recipe=$root/recipes/$name.env
 [ -f "$recipe" ] || die "no recipes/$name.env"
-NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED= RPATH= WRAPS= FREEBSD_OPTIONS=
+NAME= VERSION= URL= SHA256= BUILD= SUBDIR= OPTIONS= CPPFLAGS= LINK= SCRIPT= CXX_LINK= SHARED= RPATH= WRAPS= FREEBSD_OPTIONS= PATCHES= FREEBSD_PATCHES=
 # shellcheck disable=SC1090
 . "$recipe"
 : "${NAME:?} ${VERSION:?} ${URL:?} ${SHA256:?} ${BUILD:?}"
@@ -39,8 +43,19 @@ tc=$out/toolchains/$preset
 # shellcheck disable=SC1091
 . "$tc/env"
 
+# The patches this build takes, checked to exist and to say where they're from.
+[ "${OS:-linux}" != freebsd ] || PATCHES="$PATCHES $FREEBSD_PATCHES"
+patches=
+for p in $PATCHES; do
+	f=$root/patches/$NAME/$p
+	[ -f "$f" ] || die "recipes/$name.env names patches/$NAME/$p, which isn't there"
+	grep -q '^Origin:' "$f" || die "patches/$NAME/$p has no Origin: line"
+	patches="$patches $f"
+done
+
 stamp=$SYSROOT_DIR$RUNTIME_PREFIX/.recipes/$NAME
-want=$(cat "$recipe" ${SCRIPT:+"$root/recipes/$SCRIPT"} "$0" | cksum)	# the recipe, its script, and how recipes are built
+# shellcheck disable=SC2086
+want=$(cat "$recipe" ${SCRIPT:+"$root/recipes/$SCRIPT"} "$0" $patches | cksum)	# the recipe, its script, its patches, and how recipes are built
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
 	say "$NAME $VERSION: already built"
 	exit 0
@@ -55,6 +70,9 @@ if [ ! -f "$tarball" ]; then
 fi
 [ "$(sha256sum "$tarball" | cut -d' ' -f1)" = "$SHA256" ] || die "$(basename "$tarball") doesn't match recipes/$name.env"
 src=$out/src/$NAME-$VERSION
+# A patched source is unpacked on its own, named after its patches.
+# shellcheck disable=SC2086
+[ -z "$patches" ] || src=$src-p$(cat $patches | cksum | cut -d' ' -f1)
 if [ ! -d "$src" ]; then
 	tmp=$out/src/.unpack-$NAME-$$
 	mkdir -p "$tmp"
@@ -66,6 +84,10 @@ if [ ! -d "$src" ]; then
 	esac
 	top=$(ls -A "$tmp")
 	[ "$(printf '%s\n' "$top" | grep -c .)" = 1 ] || die "$(basename "$tarball") doesn't have one top folder"
+	for p in $patches; do
+		say "$NAME $VERSION: patch $(basename "$p")"
+		(cd "$tmp/$top" && git apply -p1 "$p") || die "patches/$NAME/$(basename "$p") doesn't apply"
+	done
 	mv "$tmp/$top" "$src"
 	rmdir "$tmp"
 fi
