@@ -61,5 +61,6 @@ if [ -n "$runtime" ]; then
 		"$root/scripts/build-recipe.sh" "$preset" "$r" || exit 1
 	done
 	"$root/scripts/test-runtime.sh" "$preset"
+	"$root/scripts/test-media.sh" "$preset"
 	[ -z "$archive" ] || "$root/scripts/archive-runtime.sh" "$preset"
 fi
