@@ -67,7 +67,9 @@ GST_REGISTRY=$tmp/registry.bin
 export LD_LIBRARY_PATH GST_PLUGIN_SYSTEM_PATH GST_PLUGIN_PATH GST_PLUGIN_SCANNER GST_REGISTRY
 
 # Ten JPEG frames in a file, from FFmpeg's encoder: read back with filesrc,
-# they come unframed and unparsed, as a camera's do.
+# they come unparsed, as a camera's do, and stamped with the clock as they're
+# read (do-timestamp), as a camera's are; videorate refuses frames without
+# times. (A demuxer won't do: its JPEG comes out parsed.)
 "$launch" -q videotestsrc num-buffers=10 ! video/x-raw,width=320,height=240,framerate=30/1 \
 	! avenc_mjpeg ! filesink location="$tmp/camera.mjpeg" >"$tmp/encode.log" 2>&1 ||
 	{ cat "$tmp/encode.log"; die "couldn't make the MJPEG test stream"; }
@@ -75,7 +77,7 @@ export LD_LIBRARY_PATH GST_PLUGIN_SYSTEM_PATH GST_PLUGIN_PATH GST_PLUGIN_SCANNER
 # WebKit's camera chain (GStreamerVideoCapturer::createConverter): a capsfilter
 # for the camera's type, decodebin3, videoconvertscale and videorate, then the
 # caps the page asked for.
-if "$launch" -v filesrc location="$tmp/camera.mjpeg" \
+if "$launch" -v filesrc location="$tmp/camera.mjpeg" do-timestamp=true \
 	! capsfilter caps="image/jpeg,width=320,height=240,framerate=30/1" \
 	! decodebin3 ! videoconvertscale ! videorate skip-to-first=true \
 	! video/x-raw,format=I420,width=320,height=240 \
