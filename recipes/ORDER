@@ -21,9 +21,4 @@ glib-networking
 libsoup
 dav1d
 ffmpeg
-gstreamer
-gst-plugins-base
-gst-plugins-good
-gst-plugins-bad
-gst-libav
 libvpx

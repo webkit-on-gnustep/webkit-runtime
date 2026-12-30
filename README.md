@@ -22,12 +22,11 @@ NextBSD, instead of one SDK per distribution.
     SQLite, OpenSSL, libwebp, libjpeg-turbo, brotli, zstd, libevent, Opus,
     libvpx;
   - private shared libraries next to the engine: GLib, GIO, glib-networking,
-    libsoup, GStreamer and its plugins, FFmpeg (with dav1d for AV1
-    linked in, hidden);
+    libsoup, FFmpeg (with dav1d for AV1 linked in, hidden);
   - not here, from the OS: libc, Mesa/EGL/GLES, libdrm, X11, xkbcommon,
     Fontconfig, FreeType, expat, zlib, libpng, and ALSA on Linux.
-- **Built with** GStreamer's cerbero for the GStreamer half, plus plain
-  recipes for the rest.
+- **Built with** plain recipes, one per library. No GStreamer: the engine's
+  media (playback, Web Audio, capture, WebRTC) is built on FFmpeg's libav*.
 
 Like webkit-engine, it builds with `utils/build-script --preset <name>
 [--archive]` (POSIX sh, Apple's build roots) and needs no GNUstep.
@@ -44,4 +43,4 @@ FreeBSD builds only, `FREEBSD_PATCHES`; each says where it came from in an
 `Origin:` line. A target serves every system it names: the `freebsd15` ones
 are stock FreeBSD and NextBSD alike, so a patch here must be right for all of
 them. Code for one system's own services (NextBSD's audiod, WindowServer or
-camerad) belongs in that system's GStreamer plugins, not in the runtime.
+camerad) belongs in that system's media plugins, not in the runtime.

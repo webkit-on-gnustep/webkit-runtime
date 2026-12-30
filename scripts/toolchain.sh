@@ -50,8 +50,7 @@ freebsd)
 	# FreeBSD keeps .pc files in libdata, and the OS libraries that come
 	# from packages (Mesa, Fontconfig, ...) under /usr/local. It is searched
 	# after everything else, as /usr is on Linux: not every .pc file names
-	# it (GStreamer's GL plugin includes GLES3/gl3.h without one), and lld
-	# needs it for those libraries' own dependencies.
+	# it, and lld needs it for those libraries' own dependencies.
 	system=FreeBSD mesonsys=freebsd
 	pcdirs="$pcdirs:$sysroot/usr/libdata/pkgconfig:$sysroot/usr/local/libdata/pkgconfig"
 	# The runtime's own headers and libraries come before /usr/local's, so
