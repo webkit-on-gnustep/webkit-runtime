@@ -5,9 +5,12 @@
 # Builds FFmpeg for the preset with its own configure (run by
 # scripts/build-recipe.sh, which sets src, obj, ARCH, TRIPLE, SYSROOT_DIR,
 # RUNTIME_PREFIX). Shared libraries named lib*-webkit, RUNPATH $ORIGIN, and
-# for each one a .pc under the usual name too, so gst-libav finds them.
+# for each one a .pc under the usual name too, so the engine finds them.
 # AV1 through dav1d (recipes/dav1d.env): its static library is linked into
 # libavcodec and hidden there, so only FFmpeg's own symbols are exported.
+# The configuration it was built with (config_components.h: which demuxers
+# and decoders are in) is kept in share/ffmpeg-webkit, for
+# scripts/test-media.sh: the libraries are stripped.
 set -eu
 case $ARCH in
 amd64) arch=x86_64 ;;
@@ -37,3 +40,5 @@ pc=$SYSROOT_DIR$RUNTIME_PREFIX/lib/pkgconfig
 for f in "$pc"/lib*-webkit.pc; do
 	cp "$f" "$pc/$(basename "$f" -webkit.pc).pc"
 done
+mkdir -p "$SYSROOT_DIR$RUNTIME_PREFIX/share/ffmpeg-webkit"
+cp config_components.h "$SYSROOT_DIR$RUNTIME_PREFIX/share/ffmpeg-webkit/"

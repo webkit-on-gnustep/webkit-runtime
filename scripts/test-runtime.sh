@@ -49,8 +49,7 @@ freebsd)
 	osdirs="$SYSROOT_DIR/lib $SYSROOT_DIR/usr/lib $SYSROOT_DIR/usr/local/lib"
 	oslink="-L$SYSROOT_DIR/usr/local/lib -Wl,-rpath-link,$SYSROOT_DIR/usr/local/lib" ;;
 esac
-for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so "$lib"/gstreamer-1.0/*.so \
-	"$SYSROOT_DIR$RUNTIME_PREFIX"/libexec/gstreamer-1.0/* "$SYSROOT_DIR$RUNTIME_PREFIX"/bin/gst-*; do
+for so in "$lib"/lib*.so.* "$lib"/gio/modules/*.so; do
 	[ -f "$so" ] && [ ! -L "$so" ] || continue
 	b=${so#"$SYSROOT_DIR$RUNTIME_PREFIX"/}
 	machine=$("$readelf" -h "$so" | sed -n 's/^ *Machine: *//p')
@@ -94,7 +93,7 @@ so=$(mktemp -d "${TMPDIR:-/tmp}/runtime-test.XXXXXX")/libprobe.so
 clang --target="$TRIPLE" --sysroot="$SYSROOT_DIR" -fuse-ld=lld -shared -fPIC -O2 \
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/harfbuzz" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libxml2" \
 	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/glib-2.0" -I"$SYSROOT_DIR$RUNTIME_PREFIX/include/libsoup-3.0" \
-	-I"$SYSROOT_DIR$RUNTIME_PREFIX/include/gstreamer-1.0" -I"$lib/gstreamer-1.0/include" -I"$lib/glib-2.0/include" -o "$so" "$root/tests/runtime-link.c" \
+	-I"$lib/glib-2.0/include" -o "$so" "$root/tests/runtime-link.c" \
 	-L"$lib" $oslink -Wl,--exclude-libs,ALL $links "$out/runtime/$preset/lib/libc++.a" -lm -lpthread -ldl ||
 	die "can't link the runtime's libraries into a shared library"
 exported=$("$nm" -D --defined-only "$so" | awk '{ print $3 }' | grep -v -x -e runtime_probe -e _init -e _fini || true)
