@@ -14,6 +14,7 @@
 #include <webp/encode.h>
 #include <event2/event.h>
 #include <opus/opus.h>
+#include <dav1d/dav1d.h>
 #include <libxml/xmlversion.h>
 #include <libxslt/xsltconfig.h>
 #include <libxslt/xslt.h>
@@ -50,6 +51,7 @@ __attribute__((visibility("default"))) size_t runtime_probe(void)
 	n += (size_t)WebPGetEncoderVersion();
 	n += event_get_version_number();
 	n += opus_get_version_string() != NULL;
+	n += dav1d_version() != NULL;
 	xmlCheckVersion(LIBXML_VERSION);
 	n += (size_t)xsltLibxsltVersion;
 	{
