@@ -19,6 +19,7 @@ nghttp2
 libpsl
 glib-networking
 libsoup
+dav1d
 ffmpeg
 gstreamer
 gst-plugins-base
